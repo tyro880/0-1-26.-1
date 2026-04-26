@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - 超市收银管理系统{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">
+        <i class="bi bi-speedometer2 text-primary"></i> 仪表盘
+    </h1>
+    <span class="text-muted">今日概览</span>
+</div>
+
+<!-- 统计卡片 -->
+<div class="row g-4 mb-4">
+    <!-- 今日销售额 -->
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 p-3 bg-primary bg-opacity-10 rounded-3">
+                        <i class="bi bi-currency-yen fs-1 text-primary"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h6 class="text-muted mb-1">今日销售额</h6>
+                        <h3 class="mb-0 fw-bold text-primary">¥{{ "%.2f"|format(today_sales) }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 今日订单数 -->
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 p-3 bg-success bg-opacity-10 rounded-3">
+                        <i class="bi bi-receipt fs-1 text-success"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h6 class="text-muted mb-1">今日订单数</h6>
+                        <h3 class="mb-0 fw-bold text-success">{{ today_order_count }} 笔</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 库存提醒 -->
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 p-3 bg-warning bg-opacity-10 rounded-3">
+                        <i class="bi bi-exclamation-triangle fs-1 text-warning"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h6 class="text-muted mb-1">库存不足商品</h6>
+                        <h3 class="mb-0 fw-bold {% if low_stock_products %}text-danger{% else %}text-success{% endif %}">
+                            {{ low_stock_products|length }} 种
+                        </h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 库存不足提醒表格 -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-bottom py-3">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-exclamation-circle text-danger me-2"></i>
+            <h5 class="mb-0 fw-bold">库存不足提醒（库存 < 10）</h5>
+        </div>
+    </div>
+    <div class="card-body">
+        {% if low_stock_products %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>商品名称</th>
+                        <th>条码</th>
+                        <th>分类</th>
+                        <th>售价</th>
+                        <th>当前库存</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in low_stock_products %}
+                    <tr>
+                        <td class="fw-bold">{{ product.name }}</td>
+                        <td><code class="text-muted">{{ product.barcode }}</code></td>
+                        <td>{{ product.category_obj.name }}</td>
+                        <td class="text-primary fw-bold">¥{{ "%.2f"|format(product.sale_price) }}</td>
+                        <td>
+                            <span class="badge bg-danger rounded-pill px-3 py-2">
+                                <i class="bi bi-exclamation-circle me-1"></i>
+                                {{ product.stock }} 件
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{{ url_for('edit_product', id=product.id) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-pencil me-1"></i>编辑
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="bi bi-check-circle-fill text-success" style="font-size: 3rem;"></i>
+            <h5 class="mt-3 text-success">所有商品库存充足！</h5>
+            <p class="text-muted mb-0">没有库存不足的商品</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
