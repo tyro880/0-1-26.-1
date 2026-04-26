@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+
+{% block title %}{% if product %}编辑商品{% else %}添加商品{% endif %} - 超市收银管理系统{% endblock %}
+
+{% block content %}
+<!-- 面包屑导航 -->
+<nav aria-label="breadcrumb" class="mb-4">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+            <a href="{{ url_for('index') }}" class="text-decoration-none">首页</a>
+        </li>
+        <li class="breadcrumb-item">
+            <a href="{{ url_for('products') }}" class="text-decoration-none">商品管理</a>
+        </li>
+        <li class="breadcrumb-item active" aria-current="page">
+            {% if product %}编辑商品{% else %}添加商品{% endif %}
+        </li>
+    </ol>
+</nav>
+
+<!-- 页面标题 -->
+<div class="d-flex align-items-center mb-4">
+    <h1 class="h3 mb-0">
+        <i class="bi bi-{% if product %}pencil-square{% else %}plus-circle{% endif %} text-primary"></i> 
+        {% if product %}编辑商品{% else %}添加新商品{% endif %}
+    </h1>
+</div>
+
+<!-- 表单卡片 -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-bottom py-3">
+        <h5 class="mb-0 fw-bold">
+            <i class="bi bi-info-circle text-primary me-2"></i>商品信息
+        </h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" class="needs-validation" novalidate>
+            <div class="row g-4">
+                <!-- 左侧列 -->
+                <div class="col-md-6">
+                    <!-- 商品名称 -->
+                    <div class="mb-3">
+                        <label for="name" class="form-label fw-bold">
+                            商品名称 <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control form-control-lg" 
+                               id="name" name="name" 
+                               placeholder="请输入商品名称" 
+                               value="{{ product.name if product else '' }}" 
+                               required>
+                        <div class="form-text text-muted">例如：可口可乐、农夫山泉等</div>
+                    </div>
+
+                    <!-- 条码 -->
+                    <div class="mb-3">
+                        <label for="barcode" class="form-label fw-bold">
+                            商品条码 <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white">
+                                <i class="bi bi-upc text-muted"></i>
+                            </span>
+                            <input type="text" class="form-control" 
+                                   id="barcode" name="barcode" 
+                                   placeholder="请输入商品条码" 
+                                   value="{{ product.barcode if product else '' }}" 
+                                   required>
+                        </div>
+                        <div class="form-text text-muted">扫描条码或手动输入，如：6901939621103</div>
+                    </div>
+
+                    <!-- 分类 -->
+                    <div class="mb-3">
+                        <label for="category_id" class="form-label fw-bold">
+                            商品分类 <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select form-select-lg" 
+                                id="category_id" name="category_id" required>
+                            <option value="">请选择分类</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}" 
+                                    {% if product and product.category_id == category.id %}selected{% endif %}>
+                                <i class="bi bi-tag"></i> {{ category.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 右侧列 -->
+                <div class="col-md-6">
+                    <!-- 进价 -->
+                    <div class="mb-3">
+                        <label for="cost_price" class="form-label fw-bold">
+                            进货价格（元） <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white">¥</span>
+                            <input type="number" class="form-control" 
+                                   id="cost_price" name="cost_price" 
+                                   placeholder="0.00" 
+                                   value="{{ product.cost_price if product else '' }}" 
+                                   step="0.01" min="0" required>
+                        </div>
+                        <div class="form-text text-muted">商品的进货成本价格</div>
+                    </div>
+
+                    <!-- 售价 -->
+                    <div class="mb-3">
+                        <label for="sale_price" class="form-label fw-bold">
+                            销售价格（元） <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-primary text-white">¥</span>
+                            <input type="number" class="form-control form-control-lg border-primary" 
+                                   id="sale_price" name="sale_price" 
+                                   placeholder="0.00" 
+                                   value="{{ product.sale_price if product else '' }}" 
+                                   step="0.01" min="0" required>
+                        </div>
+                        <div class="form-text text-muted">商品的实际销售价格</div>
+                    </div>
+
+                    <!-- 库存 -->
+                    <div class="mb-3">
+                        <label for="stock" class="form-label fw-bold">
+                            当前库存（件） <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white">
+                                <i class="bi bi-box text-muted"></i>
+                            </span>
+                            <input type="number" class="form-control" 
+                                   id="stock" name="stock" 
+                                   placeholder="0" 
+                                   value="{{ product.stock if product else '0' }}" 
+                                   min="0" required>
+                        </div>
+                        <div class="form-text text-muted">
+                            库存小于10件时会在仪表盘显示红色警告
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 利润提示 -->
+            {% if product %}
+            <div class="alert {% if product.sale_price > product.cost_price %}alert-success{% elif product.sale_price == product.cost_price %}alert-warning{% else %}alert-danger{% endif %} mt-4">
+                <div class="d-flex align-items-center">
+                    <i class="bi {% if product.sale_price > product.cost_price %}bi-graph-up-arrow{% elif product.sale_price == product.cost_price %}bi-dash-lg{% else %}bi-graph-down-arrow{% endif %} fs-4 me-2"></i>
+                    <div>
+                        <strong>利润分析：</strong>
+                        售价 <span class="fw-bold text-primary">¥{{ "%.2f"|format(product.sale_price) }}</span> - 
+                        进价 <span class="fw-bold text-muted">¥{{ "%.2f"|format(product.cost_price) }}</span> = 
+                        每件利润 <span class="fw-bold {% if product.sale_price > product.cost_price %}text-success{% elif product.sale_price == product.cost_price %}text-warning{% else %}text-danger{% endif %}">
+                            ¥{{ "%.2f"|format(product.sale_price - product.cost_price) }}
+                        </span>
+                        <span class="text-muted small ms-2">
+                            (毛利率 {{ "%.1f"|format(((product.sale_price - product.cost_price)/product.sale_price * 100) if product.sale_price > 0 else 0) }}%)
+                        </span>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- 提交按钮 -->
+            <hr class="my-4">
+            <div class="d-flex justify-content-end gap-3">
+                <a href="{{ url_for('products') }}" class="btn btn-lg btn-outline-secondary">
+                    <i class="bi bi-x-lg me-1"></i>取消
+                </a>
+                <button type="submit" class="btn btn-lg btn-primary px-5">
+                    <i class="bi bi-check-lg me-1"></i>
+                    {% if product %}保存修改{% else %}添加商品{% endif %}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 表单验证
+(function () {
+    'use strict';
+    var forms = document.querySelectorAll('.needs-validation');
+    Array.prototype.slice.call(forms).forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (!form.checkValidity()) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            form.classList.add('was-validated');
+        }, false);
+    });
+})();
+
+// 实时计算利润提示（添加商品时）
+document.getElementById('cost_price')?.addEventListener('input', calculateProfit);
+document.getElementById('sale_price')?.addEventListener('input', calculateProfit);
+
+function calculateProfit() {
+    const cost = parseFloat(document.getElementById('cost_price').value) || 0;
+    const sale = parseFloat(document.getElementById('sale_price').value) || 0;
+    
+    // 这里可以添加动态提示逻辑
+}
+</script>
+{% endblock %}
