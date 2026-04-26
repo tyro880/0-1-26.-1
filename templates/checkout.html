@@ -1,0 +1,556 @@
+{% extends "base.html" %}
+
+{% block title %}收银台 - 超市收银管理系统{% endblock %}
+
+{% block extra_css %}
+<style>
+.product-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    transition: all 0.2s ease;
+}
+.product-card {
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.product-card.out-of-stock {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.cart-item {
+    transition: all 0.2s ease;
+}
+.cart-item:hover {
+    background-color: #f8f9fa;
+}
+.category-btn.active {
+    background-color: #0d6efd;
+    color: white;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">
+        <i class="bi bi-cash-stack text-primary"></i> 收银台
+    </h1>
+    <div class="d-flex align-items-center">
+        <span class="text-muted me-2">
+            <i class="bi bi-upc me-1"></i>条码扫描：
+        </span>
+        <input type="text" id="barcodeInput" class="form-control" 
+               style="width: 200px;" placeholder="扫描或输入条码" 
+               autofocus onkeypress="handleBarcode(event)">
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- 左侧：商品列表区域 -->
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <!-- 分类筛选按钮 -->
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button class="btn btn-sm category-btn {% if not category_filter %}active{% else %}btn-outline-primary{% endif %}" 
+                            onclick="filterByCategory('')">
+                        全部商品
+                    </button>
+                    {% for category in categories %}
+                    <button class="btn btn-sm category-btn {% if category_filter|string == category.id|string %}active{% else %}btn-outline-primary{% endif %}" 
+                            onclick="filterByCategory('{{ category.id }}')">
+                        {{ category.name }}
+                    </button>
+                    {% endfor %}
+                </div>
+                
+                <!-- 搜索框 -->
+                <form method="GET" action="{{ url_for('checkout') }}" class="d-flex">
+                    <input type="hidden" id="categoryInput" name="category" value="{{ category_filter }}">
+                    <div class="flex-grow-1 me-2">
+                        <div class="input-group">
+                            <span class="input-group-text bg-white">
+                                <i class="bi bi-search text-muted"></i>
+                            </span>
+                            <input type="text" class="form-control" name="search" 
+                                   placeholder="搜索商品名称或条码..." 
+                                   value="{{ search_query }}" id="searchInput">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-search me-1"></i>搜索
+                    </button>
+                    <a href="{{ url_for('checkout') }}" class="btn btn-outline-secondary ms-2">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </form>
+            </div>
+            
+            <div class="card-body overflow-auto" style="max-height: 600px;">
+                {% if products %}
+                <div class="row g-3">
+                    {% for product in products %}
+                    <div class="col-xl-3 col-lg-4 col-md-4 col-sm-6">
+                        <div class="product-card card h-100 border-0 shadow-sm {% if product.stock == 0 %}out-of-stock{% endif %}"
+                             onclick="{% if product.stock > 0 %}addToCart({{ product.id }}, {{ product.name|tojson }}, {{ product.sale_price }}, {{ product.stock }}){% else %}showStockAlert({{ product.name|tojson }}){% endif %}">
+                            <div class="card-body text-center p-3">
+                                <!-- 商品图标 -->
+                                <div class="mb-2">
+                                    {% set category_icon = {
+                                        '饮料': 'bi-cup-straw',
+                                        '零食': 'bi-basket',
+                                        '日用品': 'bi-bag',
+                                        '水果': 'bi-apple',
+                                        '蔬菜': 'bi-tree',
+                                        '肉类': 'bi-egg-fried',
+                                        '乳制品': 'bi-milk',
+                                        '调味品': 'bi-droplet',
+                                        '烟酒': 'bi-wine',
+                                        '冷冻食品': 'bi-snow'
+                                    } %}
+                                    <i class="bi {{ category_icon.get(product.category_obj.name, 'bi-box') }} text-primary fs-1"></i>
+                                </div>
+                                
+                                <!-- 商品名称 -->
+                                <h6 class="card-title mb-1 fw-bold text-truncate" title="{{ product.name }}">
+                                    {{ product.name }}
+                                </h6>
+                                
+                                <!-- 分类 -->
+                                <span class="badge bg-light text-muted small mb-2">
+                                    {{ product.category_obj.name }}
+                                </span>
+                                
+                                <!-- 价格 -->
+                                <div class="mb-2">
+                                    <span class="text-danger fw-bold fs-5">¥{{ "%.2f"|format(product.sale_price) }}</span>
+                                    {% if product.cost_price < product.sale_price %}
+                                    <span class="text-muted small text-decoration-line-through ms-1">¥{{ "%.2f"|format(product.cost_price) }}</span>
+                                    {% endif %}
+                                </div>
+                                
+                                <!-- 库存状态 -->
+                                <div>
+                                    {% if product.stock == 0 %}
+                                    <span class="badge bg-secondary">已售罄</span>
+                                    {% elif product.stock < 10 %}
+                                    <span class="badge bg-danger">
+                                        <i class="bi bi-exclamation-circle me-1"></i>仅剩{{ product.stock }}件
+                                    </span>
+                                    {% else %}
+                                    <span class="badge bg-success">库存充足</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-5">
+                    <i class="bi bi-search text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3 text-muted">未找到商品</h5>
+                    <p class="text-muted mb-3">请尝试其他搜索条件或分类</p>
+                    <a href="{{ url_for('checkout') }}" class="btn btn-primary">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>查看全部商品
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧：购物车区域 -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm sticky-top" style="top: 20px;">
+            <!-- 购物车标题 -->
+            <div class="card-header bg-primary text-white py-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="bi bi-cart3 me-2"></i>购物车
+                    </h5>
+                    <span class="badge bg-white text-primary rounded-pill px-3 py-1" id="cartItemCount">0</span>
+                </div>
+            </div>
+            
+            <!-- 购物车商品列表 -->
+            <div class="card-body p-0 overflow-auto" style="max-height: 400px;" id="cartItemsContainer">
+                <div class="text-center py-5 text-muted" id="emptyCart">
+                    <i class="bi bi-cart-x" style="font-size: 3rem;"></i>
+                    <p class="mt-3 mb-0">购物车为空</p>
+                    <p class="text-muted small">点击左侧商品添加到购物车</p>
+                </div>
+            </div>
+            
+            <!-- 金额汇总 -->
+            <div class="card-body border-top bg-light">
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">商品数量：</span>
+                    <span class="fw-bold" id="totalQuantity">0 件</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">商品种类：</span>
+                    <span class="fw-bold" id="totalTypes">0 种</span>
+                </div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="h5 mb-0">应收金额：</span>
+                    <span class="h3 mb-0 text-danger fw-bold" id="totalAmount">¥0.00</span>
+                </div>
+            </div>
+            
+            <!-- 操作按钮 -->
+            <div class="card-footer bg-white border-0 pt-0 pb-3">
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-lg btn-success" id="checkoutBtn" 
+                            onclick="processCheckout()" disabled>
+                        <i class="bi bi-credit-card-2-front me-2"></i>
+                        确认结账
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" 
+                            onclick="clearCart()" id="clearBtn" disabled>
+                        <i class="bi bi-trash me-1"></i>清空购物车
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 结账成功模态框 -->
+<div class="modal fade" id="successModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title text-success">
+                    <i class="bi bi-check-circle-fill me-2"></i>结账成功
+                </h5>
+            </div>
+            <div class="modal-body text-center py-4">
+                <div class="mb-3">
+                    <i class="bi bi-receipt text-primary" style="font-size: 4rem;"></i>
+                </div>
+                <p class="mb-2">订单号：<strong class="text-primary" id="successOrderNo"></strong></p>
+                <p class="mb-0">
+                    应收金额：<span class="h4 text-danger fw-bold" id="successAmount"></span>
+                </p>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-primary" onclick="newOrder()">
+                    <i class="bi bi-plus-lg me-1"></i>开始新订单
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 购物车数据存储
+let cart = {};
+
+// 商品信息缓存
+let productInfo = {};
+
+// 添加商品到购物车
+function addToCart(productId, productName, price, stock) {
+    // 缓存商品信息
+    if (!productInfo[productId]) {
+        productInfo[productId] = {
+            name: productName,
+            price: price,
+            stock: stock
+        };
+    }
+    
+    // 检查库存
+    const currentQty = cart[productId] || 0;
+    if (currentQty >= stock) {
+        showToast(`${productName} 库存不足，最多可购买 ${stock} 件`, 'warning');
+        return;
+    }
+    
+    // 添加到购物车
+    if (cart[productId]) {
+        cart[productId]++;
+    } else {
+        cart[productId] = 1;
+    }
+    
+    updateCartUI();
+    showToast(`已添加 ${productName}`, 'success');
+}
+
+// 更新购物车数量
+function updateQuantity(productId, change) {
+    const currentQty = cart[productId];
+    const newQty = currentQty + change;
+    const stock = productInfo[productId].stock;
+    
+    if (newQty <= 0) {
+        removeFromCart(productId);
+        return;
+    }
+    
+    if (newQty > stock) {
+        showToast(`库存不足，最多可购买 ${stock} 件`, 'warning');
+        return;
+    }
+    
+    cart[productId] = newQty;
+    updateCartUI();
+}
+
+// 从购物车移除商品
+function removeFromCart(productId) {
+    delete cart[productId];
+    updateCartUI();
+}
+
+// 清空购物车
+function clearCart() {
+    if (Object.keys(cart).length === 0) return;
+    
+    if (confirm('确定要清空购物车吗？')) {
+        cart = {};
+        updateCartUI();
+    }
+}
+
+// 更新购物车UI
+function updateCartUI() {
+    const container = document.getElementById('cartItemsContainer');
+    const emptyCart = document.getElementById('emptyCart');
+    const checkoutBtn = document.getElementById('checkoutBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const cartItemCount = document.getElementById('cartItemCount');
+    
+    const productIds = Object.keys(cart);
+    
+    // 更新商品数量徽章
+    const totalItems = Object.values(cart).reduce((a, b) => a + b, 0);
+    cartItemCount.textContent = totalItems;
+    
+    if (productIds.length === 0) {
+        // 购物车为空
+        container.innerHTML = `
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-cart-x" style="font-size: 3rem;"></i>
+                <p class="mt-3 mb-0">购物车为空</p>
+                <p class="text-muted small">点击左侧商品添加到购物车</p>
+            </div>
+        `;
+        checkoutBtn.disabled = true;
+        clearBtn.disabled = true;
+        document.getElementById('totalQuantity').textContent = '0 件';
+        document.getElementById('totalTypes').textContent = '0 种';
+        document.getElementById('totalAmount').textContent = '¥0.00';
+        return;
+    }
+    
+    // 购物车有商品
+    checkoutBtn.disabled = false;
+    clearBtn.disabled = false;
+    
+    let totalAmount = 0;
+    let totalQuantity = 0;
+    let html = '';
+    
+    for (const productId of productIds) {
+        const qty = cart[productId];
+        const info = productInfo[productId];
+        const subtotal = info.price * qty;
+        
+        totalAmount += subtotal;
+        totalQuantity += qty;
+        
+        html += `
+            <div class="cart-item border-bottom p-3">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="flex-grow-1">
+                        <h6 class="fw-bold mb-1">${info.name}</h6>
+                        <div class="text-danger fw-bold mb-2">
+                            ¥${info.price.toFixed(2)} × ${qty} = <span class="text-primary">¥${subtotal.toFixed(2)}</span>
+                        </div>
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger" onclick="removeFromCart(${productId})">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="d-flex align-items-center">
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" onclick="updateQuantity(${productId}, -1)">
+                            <i class="bi bi-dash"></i>
+                        </button>
+                        <button class="btn btn-secondary" disabled>${qty}</button>
+                        <button class="btn btn-outline-secondary" onclick="updateQuantity(${productId}, 1)">
+                            <i class="bi bi-plus"></i>
+                        </button>
+                    </div>
+                    <span class="text-muted small ms-2">库存：${info.stock} 件</span>
+                </div>
+            </div>
+        `;
+    }
+    
+    container.innerHTML = html;
+    document.getElementById('totalQuantity').textContent = `${totalQuantity} 件`;
+    document.getElementById('totalTypes').textContent = `${productIds.length} 种`;
+    document.getElementById('totalAmount').textContent = `¥${totalAmount.toFixed(2)}`;
+}
+
+// 按分类筛选
+function filterByCategory(categoryId) {
+    document.getElementById('categoryInput').value = categoryId;
+    window.location.search = `?category=${categoryId}&search=${encodeURIComponent(document.getElementById('searchInput').value)}`;
+}
+
+// 处理条码扫描
+function handleBarcode(event) {
+    if (event.key === 'Enter') {
+        const barcode = document.getElementById('barcodeInput').value.trim();
+        if (barcode) {
+            searchByBarcode(barcode);
+        }
+        document.getElementById('barcodeInput').value = '';
+    }
+}
+
+// 根据条码搜索商品
+async function searchByBarcode(barcode) {
+    try {
+        const response = await fetch(`/api/product/${encodeURIComponent(barcode)}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            const product = data.product;
+            if (product.stock > 0) {
+                addToCart(product.id, product.name, product.sale_price, product.stock);
+            } else {
+                showToast(`${product.name} 已售罄`, 'warning');
+            }
+        } else {
+            showToast('未找到该条码对应的商品', 'danger');
+        }
+    } catch (error) {
+        showToast('搜索失败，请重试', 'danger');
+    }
+}
+
+// 库存不足提示
+function showStockAlert(productName) {
+    showToast(`${productName} 已售罄`, 'warning');
+}
+
+// 处理结账
+async function processCheckout() {
+    if (Object.keys(cart).length === 0) {
+        showToast('购物车为空', 'warning');
+        return;
+    }
+    
+    // 构建请求数据
+    const items = [];
+    for (const [productId, quantity] of Object.entries(cart)) {
+        items.push({
+            id: parseInt(productId),
+            quantity: quantity
+        });
+    }
+    
+    try {
+        const response = await fetch('/api/process_order', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ items: items })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // 显示成功模态框
+            document.getElementById('successOrderNo').textContent = data.order_no;
+            document.getElementById('successAmount').textContent = `¥${data.total_amount.toFixed(2)}`;
+            
+            const modal = new bootstrap.Modal(document.getElementById('successModal'));
+            modal.show();
+        } else {
+            showToast(data.message, 'danger');
+        }
+    } catch (error) {
+        showToast('结账失败，请重试', 'danger');
+    }
+}
+
+// 开始新订单
+function newOrder() {
+    cart = {};
+    updateCartUI();
+    const modal = bootstrap.Modal.getInstance(document.getElementById('successModal'));
+    modal.hide();
+    showToast('可以开始新订单了', 'success');
+}
+
+// 显示提示消息
+function showToast(message, type) {
+    // 创建Toast元素
+    const toastId = 'toast_' + Date.now();
+    const bgClass = {
+        'success': 'bg-success',
+        'warning': 'bg-warning',
+        'danger': 'bg-danger',
+        'info': 'bg-info'
+    }[type] || 'bg-info';
+    
+    const toastHtml = `
+        <div class="toast align-items-center text-white ${bgClass} border-0" id="${toastId}" role="alert">
+            <div class="d-flex">
+                <div class="toast-body">
+                    ${message}
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>
+    `;
+    
+    // 添加到页面
+    let container = document.getElementById('toastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+        container.style.zIndex = '9999';
+        document.body.appendChild(container);
+    }
+    
+    container.insertAdjacentHTML('beforeend', toastHtml);
+    
+    // 显示Toast
+    const toastEl = document.getElementById(toastId);
+    const toast = new bootstrap.Toast(toastEl, {
+        autohide: true,
+        delay: 2000
+    });
+    toast.show();
+    
+    // 自动移除
+    toastEl.addEventListener('hidden.bs.toast', function() {
+        toastEl.remove();
+    });
+}
+
+// 页面加载完成后初始化
+document.addEventListener('DOMContentLoaded', function() {
+    // 初始化购物车UI
+    updateCartUI();
+    
+    // 聚焦到条码输入框
+    document.getElementById('barcodeInput')?.focus();
+});
+</script>
+{% endblock %}
