@@ -31,6 +31,7 @@ class Product(db.Model):
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False)
     cost_price = db.Column(db.Float, nullable=False)  # 进价
     sale_price = db.Column(db.Float, nullable=False)  # 售价
+    member_price = db.Column(db.Float, nullable=True)  # 会员价（可为空，为空时用售价）
     stock = db.Column(db.Integer, default=0)           # 库存
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -42,17 +43,63 @@ class Product(db.Model):
             'category': self.category_obj.name if self.category_obj else '',
             'cost_price': self.cost_price,
             'sale_price': self.sale_price,
+            'member_price': self.member_price,
             'stock': self.stock
         }
+    
+    def get_member_price(self):
+        """获取会员价，如果没有设置会员价则返回售价"""
+        return self.member_price if self.member_price and self.member_price > 0 else self.sale_price
+
+
+class Member(db.Model):
+    """会员表"""
+    id = db.Column(db.Integer, primary_key=True)
+    phone = db.Column(db.String(11), unique=True, nullable=False)  # 手机号（11位）
+    name = db.Column(db.String(50), nullable=False)                  # 姓名
+    points = db.Column(db.Integer, default=0)                        # 积分余额
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    orders = db.relationship('Order', backref='member', lazy=True)
+    points_history = db.relationship('PointsHistory', backref='member', lazy=True)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'phone': self.phone,
+            'name': self.name,
+            'points': self.points,
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else ''
+        }
+
+
+class PointsHistory(db.Model):
+    """积分变动记录表"""
+    id = db.Column(db.Integer, primary_key=True)
+    member_id = db.Column(db.Integer, db.ForeignKey('member.id'), nullable=False)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=True)  # 关联的订单
+    points_change = db.Column(db.Integer, nullable=False)  # 积分数值（正数为增加，负数为减少）
+    points_type = db.Column(db.String(20), nullable=False)  # 类型：earn（获得）、use（使用）
+    description = db.Column(db.String(200), nullable=True)   # 描述
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class Order(db.Model):
     """订单主表"""
     id = db.Column(db.Integer, primary_key=True)
     order_no = db.Column(db.String(20), unique=True, nullable=False)
-    total_amount = db.Column(db.Float, nullable=False)
+    total_amount = db.Column(db.Float, nullable=False)  # 总金额（原价）
+    member_id = db.Column(db.Integer, db.ForeignKey('member.id'), nullable=True)  # 关联会员
+    is_member_order = db.Column(db.Boolean, default=False)  # 是否会员订单
+    member_price_total = db.Column(db.Float, nullable=True)  # 会员价总金额
+    points_earned = db.Column(db.Integer, default=0)  # 获得的积分
+    points_used = db.Column(db.Integer, default=0)  # 使用的积分
+    discount_amount = db.Column(db.Float, default=0)  # 积分抵扣金额
+    paid_amount = db.Column(db.Float, nullable=False, default=0)  # 实付金额
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     items = db.relationship('OrderItem', backref='order', lazy=True)
+    points_history = db.relationship('PointsHistory', backref='order', lazy=True)
 
 
 class OrderItem(db.Model):
@@ -61,9 +108,11 @@ class OrderItem(db.Model):
     order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False)
     product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
     product_name = db.Column(db.String(100), nullable=False)
-    price = db.Column(db.Float, nullable=False)
+    price = db.Column(db.Float, nullable=False)  # 销售价
+    member_price = db.Column(db.Float, nullable=True)  # 会员价
     quantity = db.Column(db.Integer, nullable=False)
-    subtotal = db.Column(db.Float, nullable=False)
+    subtotal = db.Column(db.Float, nullable=False)  # 小计（按销售价）
+    member_subtotal = db.Column(db.Float, nullable=True)  # 会员价小计
 
 
 # ==================== 上下文处理器 ====================
@@ -110,39 +159,39 @@ def init_database():
         # 获取分类ID映射
         category_map = {cat.name: cat.id for cat in Category.query.all()}
         
-        # 插入20条测试商品数据
+        # 插入20条测试商品数据（添加会员价）
         test_products = [
             # 饮料类 (id=1)
-            {'name': '可口可乐', 'barcode': '6901939621103', 'category': '饮料', 'cost_price': 2.5, 'sale_price': 3.0, 'stock': 50},
-            {'name': '百事可乐', 'barcode': '6920459950180', 'category': '饮料', 'cost_price': 2.5, 'sale_price': 3.0, 'stock': 45},
-            {'name': '农夫山泉', 'barcode': '6921168509256', 'category': '饮料', 'cost_price': 1.2, 'sale_price': 2.0, 'stock': 100},
-            {'name': '娃哈哈AD钙奶', 'barcode': '6902083888045', 'category': '饮料', 'cost_price': 3.0, 'sale_price': 4.5, 'stock': 5},  # 库存不足
+            {'name': '可口可乐', 'barcode': '6901939621103', 'category': '饮料', 'cost_price': 2.5, 'sale_price': 3.0, 'member_price': 2.8, 'stock': 50},
+            {'name': '百事可乐', 'barcode': '6920459950180', 'category': '饮料', 'cost_price': 2.5, 'sale_price': 3.0, 'member_price': 2.8, 'stock': 45},
+            {'name': '农夫山泉', 'barcode': '6921168509256', 'category': '饮料', 'cost_price': 1.2, 'sale_price': 2.0, 'member_price': 1.8, 'stock': 100},
+            {'name': '娃哈哈AD钙奶', 'barcode': '6902083888045', 'category': '饮料', 'cost_price': 3.0, 'sale_price': 4.5, 'member_price': 4.2, 'stock': 5},  # 库存不足
             
             # 零食类 (id=2)
-            {'name': '乐事薯片原味', 'barcode': '6924743919320', 'category': '零食', 'cost_price': 5.0, 'sale_price': 8.5, 'stock': 30},
-            {'name': '奥利奥饼干', 'barcode': '6901668002471', 'category': '零食', 'cost_price': 8.0, 'sale_price': 12.5, 'stock': 25},
-            {'name': '康师傅红烧牛肉面', 'barcode': '6920459950357', 'category': '零食', 'cost_price': 3.5, 'sale_price': 5.0, 'stock': 8},  # 库存不足
-            {'name': '德芙巧克力', 'barcode': '6923644266684', 'category': '零食', 'cost_price': 25.0, 'sale_price': 39.9, 'stock': 15},
+            {'name': '乐事薯片原味', 'barcode': '6924743919320', 'category': '零食', 'cost_price': 5.0, 'sale_price': 8.5, 'member_price': 7.9, 'stock': 30},
+            {'name': '奥利奥饼干', 'barcode': '6901668002471', 'category': '零食', 'cost_price': 8.0, 'sale_price': 12.5, 'member_price': 11.8, 'stock': 25},
+            {'name': '康师傅红烧牛肉面', 'barcode': '6920459950357', 'category': '零食', 'cost_price': 3.5, 'sale_price': 5.0, 'member_price': 4.8, 'stock': 8},  # 库存不足
+            {'name': '德芙巧克力', 'barcode': '6923644266684', 'category': '零食', 'cost_price': 25.0, 'sale_price': 39.9, 'member_price': 38.5, 'stock': 15},
             
             # 日用品类 (id=3)
-            {'name': '海飞丝洗发水', 'barcode': '6903148047905', 'category': '日用品', 'cost_price': 20.0, 'sale_price': 35.0, 'stock': 20},
-            {'name': '舒肤佳香皂', 'barcode': '6903148083859', 'category': '日用品', 'cost_price': 4.0, 'sale_price': 7.5, 'stock': 40},
-            {'name': '清风抽纸', 'barcode': '6922868280669', 'category': '日用品', 'cost_price': 8.0, 'sale_price': 15.0, 'stock': 60},
-            {'name': '高露洁牙膏', 'barcode': '6920354812345', 'category': '日用品', 'cost_price': 6.0, 'sale_price': 10.0, 'stock': 35},
+            {'name': '海飞丝洗发水', 'barcode': '6903148047905', 'category': '日用品', 'cost_price': 20.0, 'sale_price': 35.0, 'member_price': 32.0, 'stock': 20},
+            {'name': '舒肤佳香皂', 'barcode': '6903148083859', 'category': '日用品', 'cost_price': 4.0, 'sale_price': 7.5, 'member_price': 6.9, 'stock': 40},
+            {'name': '清风抽纸', 'barcode': '6922868280669', 'category': '日用品', 'cost_price': 8.0, 'sale_price': 15.0, 'member_price': 13.9, 'stock': 60},
+            {'name': '高露洁牙膏', 'barcode': '6920354812345', 'category': '日用品', 'cost_price': 6.0, 'sale_price': 10.0, 'member_price': 9.5, 'stock': 35},
             
             # 水果类 (id=4)
-            {'name': '红富士苹果', 'barcode': '6901234567890', 'category': '水果', 'cost_price': 3.0, 'sale_price': 6.5, 'stock': 100},
-            {'name': '香蕉', 'barcode': '6901234567891', 'category': '水果', 'cost_price': 2.0, 'sale_price': 4.5, 'stock': 50},
-            {'name': '进口车厘子', 'barcode': '6901234567892', 'category': '水果', 'cost_price': 40.0, 'sale_price': 68.0, 'stock': 3},  # 库存不足
+            {'name': '红富士苹果', 'barcode': '6901234567890', 'category': '水果', 'cost_price': 3.0, 'sale_price': 6.5, 'member_price': 5.9, 'stock': 100},
+            {'name': '香蕉', 'barcode': '6901234567891', 'category': '水果', 'cost_price': 2.0, 'sale_price': 4.5, 'member_price': 4.2, 'stock': 50},
+            {'name': '进口车厘子', 'barcode': '6901234567892', 'category': '水果', 'cost_price': 40.0, 'sale_price': 68.0, 'member_price': 65.0, 'stock': 3},  # 库存不足
             
             # 蔬菜类 (id=5)
-            {'name': '西红柿', 'barcode': '6901234567893', 'category': '蔬菜', 'cost_price': 1.5, 'sale_price': 3.5, 'stock': 80},
-            {'name': '黄瓜', 'barcode': '6901234567894', 'category': '蔬菜', 'cost_price': 1.2, 'sale_price': 2.8, 'stock': 60},
-            {'name': '土豆', 'barcode': '6901234567895', 'category': '蔬菜', 'cost_price': 0.8, 'sale_price': 2.0, 'stock': 100},
+            {'name': '西红柿', 'barcode': '6901234567893', 'category': '蔬菜', 'cost_price': 1.5, 'sale_price': 3.5, 'member_price': 3.2, 'stock': 80},
+            {'name': '黄瓜', 'barcode': '6901234567894', 'category': '蔬菜', 'cost_price': 1.2, 'sale_price': 2.8, 'member_price': 2.5, 'stock': 60},
+            {'name': '土豆', 'barcode': '6901234567895', 'category': '蔬菜', 'cost_price': 0.8, 'sale_price': 2.0, 'member_price': 1.8, 'stock': 100},
             
             # 肉类 (id=6)
-            {'name': '五花肉', 'barcode': '6901234567896', 'category': '肉类', 'cost_price': 25.0, 'sale_price': 38.0, 'stock': 20},
-            {'name': '鸡胸肉', 'barcode': '6901234567897', 'category': '肉类', 'cost_price': 12.0, 'sale_price': 22.0, 'stock': 7},  # 库存不足
+            {'name': '五花肉', 'barcode': '6901234567896', 'category': '肉类', 'cost_price': 25.0, 'sale_price': 38.0, 'member_price': 36.0, 'stock': 20},
+            {'name': '鸡胸肉', 'barcode': '6901234567897', 'category': '肉类', 'cost_price': 12.0, 'sale_price': 22.0, 'member_price': 20.5, 'stock': 7},  # 库存不足
         ]
         
         for prod in test_products:
@@ -154,6 +203,7 @@ def init_database():
                     category_id=category_id,
                     cost_price=prod['cost_price'],
                     sale_price=prod['sale_price'],
+                    member_price=prod.get('member_price'),
                     stock=prod['stock']
                 )
                 db.session.add(product)
@@ -225,13 +275,137 @@ def index():
     today_sales = sum(order.total_amount for order in today_orders)
     today_order_count = len(today_orders)
     
+    # 今日新增会员数
+    today_new_members = Member.query.filter(Member.created_at >= today_start).count()
+    
+    # 会员消费占比
+    total_sales = sum(order.total_amount for order in today_orders)
+    member_orders = [o for o in today_orders if o.is_member_order]
+    member_sales = sum(order.total_amount for order in member_orders)
+    member_ratio = (member_sales / total_sales * 100) if total_sales > 0 else 0
+    
     # 库存不足的商品 (库存 < 10)
     low_stock_products = Product.query.filter(Product.stock < 10).all()
     
     return render_template('index.html', 
                          today_sales=today_sales,
                          today_order_count=today_order_count,
+                         today_new_members=today_new_members,
+                         member_ratio=member_ratio,
                          low_stock_products=low_stock_products)
+
+
+@app.route('/members')
+def members():
+    """会员管理页面"""
+    search_query = request.args.get('search', '').strip()
+    
+    query = Member.query
+    
+    if search_query:
+        query = query.filter(
+            db.or_(
+                Member.name.contains(search_query),
+                Member.phone.contains(search_query)
+            )
+        )
+    
+    members_list = query.order_by(Member.created_at.desc()).all()
+    
+    return render_template('members.html',
+                         members=members_list,
+                         search_query=search_query)
+
+
+@app.route('/members/add', methods=['POST'])
+def add_member():
+    """添加会员"""
+    phone = request.form.get('phone', '').strip()
+    name = request.form.get('name', '').strip()
+    
+    # 验证手机号
+    if not phone or len(phone) != 11 or not phone.isdigit():
+        flash('请输入有效的11位手机号！', 'danger')
+        return redirect(url_for('members'))
+    
+    if not name:
+        flash('请输入姓名！', 'danger')
+        return redirect(url_for('members'))
+    
+    # 检查手机号是否已存在
+    if Member.query.filter_by(phone=phone).first():
+        flash('该手机号已注册为会员！', 'danger')
+        return redirect(url_for('members'))
+    
+    member = Member(phone=phone, name=name)
+    db.session.add(member)
+    db.session.commit()
+    
+    flash(f'会员 {name} 添加成功！', 'success')
+    return redirect(url_for('members'))
+
+
+@app.route('/members/<int:id>')
+def member_detail(id):
+    """会员详情页"""
+    member = Member.query.get_or_404(id)
+    
+    # 获取会员的订单记录
+    orders = Order.query.filter_by(member_id=id).order_by(Order.created_at.desc()).all()
+    
+    # 处理订单列表
+    order_list = []
+    for order in orders:
+        total_quantity = sum(item.quantity for item in order.items)
+        order_list.append({
+            'id': order.id,
+            'order_no': order.order_no,
+            'total_amount': order.total_amount,
+            'member_price_total': order.member_price_total,
+            'paid_amount': order.paid_amount,
+            'points_earned': order.points_earned,
+            'points_used': order.points_used,
+            'discount_amount': order.discount_amount,
+            'created_at': order.created_at,
+            'items': order.items,
+            'total_quantity': total_quantity,
+            'item_count': len(order.items)
+        })
+    
+    # 获取积分变动记录
+    points_history = PointsHistory.query.filter_by(member_id=id).order_by(PointsHistory.created_at.desc()).all()
+    
+    # 统计数据
+    total_orders = len(orders)
+    total_spent = sum(order.paid_amount for order in orders) if orders else 0
+    total_points_earned = sum(ph.points_change for ph in points_history if ph.points_type == 'earn')
+    total_points_used = sum(abs(ph.points_change) for ph in points_history if ph.points_type == 'use')
+    
+    return render_template('member_detail.html',
+                         member=member,
+                         orders=order_list,
+                         points_history=points_history,
+                         total_orders=total_orders,
+                         total_spent=total_spent,
+                         total_points_earned=total_points_earned,
+                         total_points_used=total_points_used)
+
+
+@app.route('/api/member/<phone>')
+def get_member_by_phone(phone):
+    """根据手机号查询会员（API接口）"""
+    member = Member.query.filter_by(phone=phone).first()
+    if member:
+        return jsonify({
+            'success': True, 
+            'member': {
+                'id': member.id,
+                'phone': member.phone,
+                'name': member.name,
+                'points': member.points
+            }
+        })
+    return jsonify({'success': False, 'message': '未找到该会员'})
 
 
 @app.route('/products')
@@ -272,6 +446,8 @@ def add_product():
         category_id = request.form['category_id']
         cost_price = float(request.form['cost_price'])
         sale_price = float(request.form['sale_price'])
+        member_price_str = request.form.get('member_price', '').strip()
+        member_price = float(member_price_str) if member_price_str else None
         stock = int(request.form['stock'])
         
         # 检查条码是否已存在
@@ -285,6 +461,7 @@ def add_product():
             category_id=category_id,
             cost_price=cost_price,
             sale_price=sale_price,
+            member_price=member_price,
             stock=stock
         )
         db.session.add(product)
@@ -307,6 +484,11 @@ def edit_product(id):
         product.category_id = request.form['category_id']
         product.cost_price = float(request.form['cost_price'])
         product.sale_price = float(request.form['sale_price'])
+        
+        # 会员价处理
+        member_price_str = request.form.get('member_price', '').strip()
+        product.member_price = float(member_price_str) if member_price_str else None
+        
         product.stock = int(request.form['stock'])
         
         # 检查条码是否已被其他商品使用
@@ -382,12 +564,23 @@ def process_order():
     try:
         data = request.get_json()
         cart_items = data.get('items', [])
+        member_id = data.get('member_id')
+        use_points = data.get('use_points', False)
+        points_to_use = data.get('points_to_use', 0)
         
         if not cart_items:
             return jsonify({'success': False, 'message': '购物车为空'})
         
+        # 验证会员
+        member = None
+        if member_id:
+            member = Member.query.get(member_id)
+            if not member:
+                return jsonify({'success': False, 'message': '会员不存在'})
+        
         # 验证库存并计算总金额
-        total_amount = 0
+        total_amount = 0  # 原价总金额
+        member_price_total = 0  # 会员价总金额
         order_items = []
         
         for item in cart_items:
@@ -399,16 +592,69 @@ def process_order():
                 return jsonify({'success': False, 'message': f'{product.name} 库存不足，当前库存：{product.stock}'})
             
             subtotal = product.sale_price * item['quantity']
+            member_subtotal = product.get_member_price() * item['quantity']
+            
             total_amount += subtotal
+            if member:
+                member_price_total += member_subtotal
+            
             order_items.append({
                 'product': product,
                 'quantity': item['quantity'],
-                'subtotal': subtotal
+                'subtotal': subtotal,
+                'member_subtotal': member_subtotal,
+                'member_price': product.get_member_price()
             })
+        
+        # 计算实际应付金额
+        if member:
+            # 会员订单，使用会员价
+            base_amount = member_price_total
+        else:
+            # 非会员订单，使用原价
+            base_amount = total_amount
+        
+        # 处理积分抵扣
+        discount_amount = 0
+        actual_points_used = 0
+        points_earned = 0
+        
+        if member and use_points and points_to_use > 0:
+            # 验证积分是否足够
+            if points_to_use > member.points:
+                return jsonify({'success': False, 'message': f'积分不足，当前积分：{member.points}'})
+            
+            # 最多抵掉订单金额的30%
+            max_discount = base_amount * 0.3
+            max_points_allowed = int(max_discount * 100)  # 100积分=1元
+            
+            if points_to_use > max_points_allowed:
+                return jsonify({'success': False, 'message': f'最多只能抵扣 {max_points_allowed} 积分（订单金额的30%）'})
+            
+            # 计算抵扣金额
+            discount_amount = points_to_use / 100  # 100积分=1元
+            actual_points_used = points_to_use
+        
+        # 计算实付金额和获得的积分
+        paid_amount = round(base_amount - discount_amount, 2)
+        
+        # 实付金额按1:1累积积分（只对会员）
+        if member:
+            points_earned = int(paid_amount)  # 实付金额取整，1元=1积分
         
         # 创建订单
         order_no = generate_order_no()
-        order = Order(order_no=order_no, total_amount=total_amount)
+        order = Order(
+            order_no=order_no,
+            total_amount=total_amount,
+            member_id=member_id,
+            is_member_order=(member is not None),
+            member_price_total=member_price_total if member else None,
+            points_earned=points_earned,
+            points_used=actual_points_used,
+            discount_amount=discount_amount,
+            paid_amount=paid_amount
+        )
         db.session.add(order)
         db.session.flush()  # 获取订单ID
         
@@ -426,17 +672,62 @@ def process_order():
                 product_id=product.id,
                 product_name=product.name,
                 price=product.sale_price,
+                member_price=item['member_price'] if member else None,
                 quantity=quantity,
-                subtotal=item['subtotal']
+                subtotal=item['subtotal'],
+                member_subtotal=item['member_subtotal'] if member else None
             )
             db.session.add(order_item)
         
+        # 更新会员积分
+        if member:
+            # 扣除使用的积分
+            if actual_points_used > 0:
+                member.points -= actual_points_used
+                # 记录积分变动历史
+                points_history_use = PointsHistory(
+                    member_id=member.id,
+                    order_id=order.id,
+                    points_change=-actual_points_used,
+                    points_type='use',
+                    description=f'订单 {order_no} 积分抵扣 {actual_points_used} 积分，抵扣 ¥{discount_amount}'
+                )
+                db.session.add(points_history_use)
+            
+            # 增加获得的积分
+            if points_earned > 0:
+                member.points += points_earned
+                # 记录积分变动历史
+                points_history_earn = PointsHistory(
+                    member_id=member.id,
+                    order_id=order.id,
+                    points_change=points_earned,
+                    points_type='earn',
+                    description=f'订单 {order_no} 消费获得 {points_earned} 积分'
+                )
+                db.session.add(points_history_earn)
+        
         db.session.commit()
-        return jsonify({
-            'success': True, 
+        
+        # 准备返回数据
+        response_data = {
+            'success': True,
             'order_no': order_no,
-            'total_amount': total_amount
-        })
+            'total_amount': total_amount,
+            'paid_amount': paid_amount
+        }
+        
+        if member:
+            response_data.update({
+                'is_member_order': True,
+                'member_price_total': member_price_total,
+                'points_earned': points_earned,
+                'points_used': actual_points_used,
+                'discount_amount': discount_amount,
+                'remaining_points': member.points
+            })
+        
+        return jsonify(response_data)
         
     except Exception as e:
         db.session.rollback()

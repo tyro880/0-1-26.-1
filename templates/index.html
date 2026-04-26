@@ -14,7 +14,7 @@
 <!-- 统计卡片 -->
 <div class="row g-4 mb-4">
     <!-- 今日销售额 -->
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="card h-100 border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex align-items-center">
@@ -31,7 +31,7 @@
     </div>
 
     <!-- 今日订单数 -->
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="card h-100 border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex align-items-center">
@@ -47,19 +47,34 @@
         </div>
     </div>
 
-    <!-- 库存提醒 -->
-    <div class="col-md-4">
+    <!-- 今日新增会员数 -->
+    <div class="col-md-3">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 p-3 bg-info bg-opacity-10 rounded-3">
+                        <i class="bi bi-person-plus fs-1 text-info"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h6 class="text-muted mb-1">今日新增会员</h6>
+                        <h3 class="mb-0 fw-bold text-info">{{ today_new_members }} 位</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 会员消费占比 -->
+    <div class="col-md-3">
         <div class="card h-100 border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex align-items-center">
                     <div class="flex-shrink-0 p-3 bg-warning bg-opacity-10 rounded-3">
-                        <i class="bi bi-exclamation-triangle fs-1 text-warning"></i>
+                        <i class="bi bi-people fs-1 text-warning"></i>
                     </div>
                     <div class="flex-grow-1 ms-3">
-                        <h6 class="text-muted mb-1">库存不足商品</h6>
-                        <h3 class="mb-0 fw-bold {% if low_stock_products %}text-danger{% else %}text-success{% endif %}">
-                            {{ low_stock_products|length }} 种
-                        </h3>
+                        <h6 class="text-muted mb-1">会员消费占比</h6>
+                        <h3 class="mb-0 fw-bold text-warning">{{ "%.1f"|format(member_ratio) }}%</h3>
                     </div>
                 </div>
             </div>
@@ -85,6 +100,7 @@
                         <th>条码</th>
                         <th>分类</th>
                         <th>售价</th>
+                        <th>会员价</th>
                         <th>当前库存</th>
                         <th>操作</th>
                     </tr>
@@ -96,6 +112,13 @@
                         <td><code class="text-muted">{{ product.barcode }}</code></td>
                         <td>{{ product.category_obj.name }}</td>
                         <td class="text-primary fw-bold">¥{{ "%.2f"|format(product.sale_price) }}</td>
+                        <td>
+                            {% if product.member_price and product.member_price > 0 %}
+                            <span class="text-info fw-bold">¥{{ "%.2f"|format(product.member_price) }}</span>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
                         <td>
                             <span class="badge bg-danger rounded-pill px-3 py-2">
                                 <i class="bi bi-exclamation-circle me-1"></i>

@@ -121,6 +121,22 @@
                         <div class="form-text text-muted">商品的实际销售价格</div>
                     </div>
 
+                    <!-- 会员价 -->
+                    <div class="mb-3">
+                        <label for="member_price" class="form-label fw-bold">
+                            会员价格（元）
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-info text-white">¥</span>
+                            <input type="number" class="form-control form-control-lg border-info" 
+                                   id="member_price" name="member_price" 
+                                   placeholder="留空则使用售价" 
+                                   value="{{ product.member_price if product and product.member_price else '' }}" 
+                                   step="0.01" min="0">
+                        </div>
+                        <div class="form-text text-muted">会员专属优惠价格，留空则默认使用销售价格</div>
+                    </div>
+
                     <!-- 库存 -->
                     <div class="mb-3">
                         <label for="stock" class="form-label fw-bold">
