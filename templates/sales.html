@@ -77,8 +77,8 @@
                         <tfoot class="table-light">
                             <tr>
                                 <td class="px-3 fw-bold" colspan="3">
-                                    共 {{ order.items|length }} 种商品，
-                                    {{ order.items|sum(attribute='quantity') }} 件商品
+                                    共 {{ order.item_count }} 种商品，
+                                    {{ order.total_quantity }} 件商品
                                 </td>
                                 <td class="px-3 text-end">
                                     <span class="h5 mb-0 text-danger fw-bold">
@@ -117,15 +117,6 @@
         </h5>
     </div>
     <div class="card-body">
-        {% set total_sales = orders|sum(attribute='total_amount') %}
-        {% set total_orders = orders|length %}
-        {% set total_items = [] %}
-        {% for order in orders %}
-            {% set _ = total_items.extend(order.items) %}
-        {% endfor %}
-        {% set total_quantity = total_items|sum(attribute='quantity') %}
-        {% set total_types = total_items|list|unique(attribute='product_name')|list|length %}
-        
         <div class="row g-4">
             <div class="col-lg-3 col-md-6">
                 <div class="d-flex align-items-center p-3 bg-light rounded-3">
@@ -171,7 +162,7 @@
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">客单价</h6>
                         <h4 class="mb-0 fw-bold text-info">
-                            ¥{{ "%.2f"|format(total_sales / total_orders if total_orders > 0 else 0) }}
+                            ¥{{ "%.2f"|format(avg_order_value) }}
                         </h4>
                     </div>
                 </div>

@@ -449,18 +449,46 @@ def sales():
     # 按时间倒序显示所有订单
     orders = Order.query.order_by(Order.created_at.desc()).all()
     
-    # 为每个订单加载明细
+    # 为每个订单加载明细，并计算订单商品总数
     order_list = []
+    all_items = []  # 收集所有订单项用于统计
+    
     for order in orders:
+        # 计算每个订单的商品总数
+        total_quantity = sum(item.quantity for item in order.items)
+        # 收集所有订单项
+        all_items.extend(order.items)
+        
         order_list.append({
             'id': order.id,
             'order_no': order.order_no,
             'total_amount': order.total_amount,
             'created_at': order.created_at,
-            'items': order.items
+            'items': order.items,
+            'total_quantity': total_quantity,
+            'item_count': len(order.items)
         })
     
-    return render_template('sales.html', orders=order_list)
+    # 计算统计数据
+    total_sales = sum(order['total_amount'] for order in order_list)
+    total_orders = len(order_list)
+    total_quantity = sum(item.quantity for item in all_items)
+    # 计算售出商品种类数（去重）
+    unique_products = set()
+    for item in all_items:
+        unique_products.add(item.product_name)
+    total_types = len(unique_products)
+    
+    # 计算客单价
+    avg_order_value = total_sales / total_orders if total_orders > 0 else 0
+    
+    return render_template('sales.html', 
+                         orders=order_list,
+                         total_sales=total_sales,
+                         total_orders=total_orders,
+                         total_quantity=total_quantity,
+                         total_types=total_types,
+                         avg_order_value=avg_order_value)
 
 
 # ==================== 程序入口 ====================
