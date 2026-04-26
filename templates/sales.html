@@ -35,10 +35,40 @@
                         </div>
                     </div>
                     <div class="text-end">
+                        {% if order.is_member_order and order.paid_amount != order.total_amount %}
+                        <small class="text-muted text-decoration-line-through">¥{{ "%.2f"|format(order.total_amount) }}</small>
+                        <h5 class="mb-0 text-danger fw-bold">¥{{ "%.2f"|format(order.paid_amount) }}</h5>
+                        {% else %}
                         <h5 class="mb-0 text-danger fw-bold">¥{{ "%.2f"|format(order.total_amount) }}</h5>
-                        <small class="text-muted">订单金额</small>
+                        {% endif %}
                     </div>
                 </div>
+                
+                <!-- 会员信息 -->
+                {% if order.is_member_order and order.member %}
+                <div class="mt-2 pt-2 border-top">
+                    <div class="d-flex align-items-center">
+                        <div class="member-badge rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 28px; height: 28px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                            <i class="bi bi-person text-white fs-6"></i>
+                        </div>
+                        <span class="text-muted small me-2">会员：</span>
+                        <span class="fw-bold text-primary me-3">{{ order.member.name }}</span>
+                        <span class="text-muted small">
+                            <i class="bi bi-phone me-1"></i>{{ order.member.phone }}
+                        </span>
+                    </div>
+                    
+                    <!-- 积分抵扣信息 -->
+                    {% if order.points_used > 0 %}
+                    <div class="d-flex align-items-center mt-1">
+                        <i class="bi bi-star-fill text-warning me-2"></i>
+                        <span class="text-warning small">
+                            抵扣 {{ order.points_used }} 积分（抵 ¥{{ "%.2f"|format(order.discount_amount) }}）
+                        </span>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
             </div>
             
             <!-- 订单明细 -->
@@ -63,13 +93,22 @@
                                     </div>
                                 </td>
                                 <td class="px-3 text-center text-muted">
+                                    {% if order.is_member_order and item.member_price %}
+                                    <small class="text-decoration-line-through">¥{{ "%.2f"|format(item.price) }}</small>
+                                    <span class="text-info fw-bold ms-1">¥{{ "%.2f"|format(item.member_price) }}</span>
+                                    {% else %}
                                     ¥{{ "%.2f"|format(item.price) }}
+                                    {% endif %}
                                 </td>
                                 <td class="px-3 text-center">
                                     <span class="badge bg-primary">{{ item.quantity }}</span>
                                 </td>
                                 <td class="px-3 text-end fw-bold text-primary">
+                                    {% if order.is_member_order and item.member_price %}
+                                    ¥{{ "%.2f"|format(item.member_price * item.quantity) }}
+                                    {% else %}
                                     ¥{{ "%.2f"|format(item.subtotal) }}
+                                    {% endif %}
                                 </td>
                             </tr>
                             {% endfor %}
@@ -82,7 +121,7 @@
                                 </td>
                                 <td class="px-3 text-end">
                                     <span class="h5 mb-0 text-danger fw-bold">
-                                        ¥{{ "%.2f"|format(order.total_amount) }}
+                                        ¥{{ "%.2f"|format(order.paid_amount if order.is_member_order else order.total_amount) }}
                                     </span>
                                 </td>
                             </tr>

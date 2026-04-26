@@ -242,16 +242,30 @@
                             </label>
                         </div>
                         <div id="pointsDeductionContainer" class="mt-2" style="display: none;">
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white">抵扣积分</span>
-                                <input type="number" class="form-control" id="pointsToUseInput" 
-                                       min="0" step="100" placeholder="100积分=1元" onchange="calculateDiscount()">
-                                <span class="input-group-text bg-white">
-                                    <i class="bi bi-info-circle text-muted" title="最多抵扣订单金额的30%"></i>
-                                </span>
+                            <div class="mb-2">
+                                <label class="form-label small fw-bold mb-1">抵扣积分数（100积分=1元）</label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="pointsToUseInput" 
+                                           min="0" step="100" placeholder="请输入抵扣积分数（100的倍数）" oninput="calculateDiscount()">
+                                    <span class="input-group-text bg-info text-white">
+                                        <i class="bi bi-star-fill me-1"></i>积分
+                                    </span>
+                                </div>
+                                <div class="small text-muted mt-1">
+                                    <span id="maxPointsInfo">最多可抵扣 0 积分（订单金额的30%）</span>
+                                </div>
                             </div>
-                            <div class="small text-muted mt-1">
-                                <span id="maxPointsInfo">最多可抵扣 0 积分</span>
+                            
+                            <!-- 实时显示抵扣信息 -->
+                            <div class="bg-light rounded-3 p-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="text-muted">抵扣金额：</span>
+                                    <span class="fw-bold text-warning" id="deductionAmountDisplay">¥0.00</span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="text-muted">抵扣后应付：</span>
+                                    <span class="fw-bold text-danger h5 mb-0" id="afterDeductionDisplay">¥0.00</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -630,6 +644,21 @@ function updateCartUI() {
         pointsDeductionRow.style.display = 'flex';
     } else {
         pointsDeductionRow.style.display = 'none';
+    }
+    
+    // 实时更新积分抵扣区域的显示（如果开启了积分抵扣）
+    if (usePointsDeduction) {
+        // 更新抵扣金额显示
+        const deductionAmountDisplay = document.getElementById('deductionAmountDisplay');
+        if (deductionAmountDisplay) {
+            deductionAmountDisplay.textContent = `¥${discountAmount.toFixed(2)}`;
+        }
+        
+        // 更新抵扣后应付显示
+        const afterDeductionDisplay = document.getElementById('afterDeductionDisplay');
+        if (afterDeductionDisplay) {
+            afterDeductionDisplay.textContent = `¥${paidAmount.toFixed(2)}`;
+        }
     }
     
     // 预计获得积分

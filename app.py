@@ -361,6 +361,7 @@ def member_detail(id):
             'id': order.id,
             'order_no': order.order_no,
             'total_amount': order.total_amount,
+            'is_member_order': order.is_member_order,
             'member_price_total': order.member_price_total,
             'paid_amount': order.paid_amount,
             'points_earned': order.points_earned,
@@ -750,10 +751,25 @@ def sales():
         # 收集所有订单项
         all_items.extend(order.items)
         
+        # 获取会员信息
+        member_info = None
+        if order.member:
+            member_info = {
+                'id': order.member.id,
+                'name': order.member.name,
+                'phone': order.member.phone
+            }
+        
         order_list.append({
             'id': order.id,
             'order_no': order.order_no,
             'total_amount': order.total_amount,
+            'is_member_order': order.is_member_order,
+            'member_price_total': order.member_price_total,
+            'paid_amount': order.paid_amount,
+            'points_used': order.points_used,
+            'discount_amount': order.discount_amount,
+            'member': member_info,
             'created_at': order.created_at,
             'items': order.items,
             'total_quantity': total_quantity,
