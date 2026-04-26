@@ -353,37 +353,76 @@ def member_detail(id):
     # 获取会员的订单记录
     orders = Order.query.filter_by(member_id=id).order_by(Order.created_at.desc()).all()
     
-    # 处理订单列表
+    # 处理订单列表 - 转换为简单字典，避免 SQLAlchemy 对象问题
     order_list = []
     for order in orders:
-        total_quantity = sum(item.quantity for item in order.items)
+        # 处理订单项 - 转换为简单字典
+        items_list = []
+        for item in order.items:
+            items_list.append({
+                'product_name': item.product_name,
+                'price': item.price,
+                'member_price': item.member_price,
+                'quantity': item.quantity,
+                'subtotal': item.subtotal,
+                'member_subtotal': item.member_subtotal
+            })
+        
+        total_quantity = sum(item['quantity'] for item in items_list)
         order_list.append({
             'id': order.id,
             'order_no': order.order_no,
-            'total_amount': order.total_amount,
-            'is_member_order': order.is_member_order,
-            'member_price_total': order.member_price_total,
-            'paid_amount': order.paid_amount,
-            'points_earned': order.points_earned,
-            'points_used': order.points_used,
-            'discount_amount': order.discount_amount,
+            'total_amount': float(order.total_amount) if order.total_amount else 0.0,
+            'is_member_order': bool(order.is_member_order),
+            'member_price_total': float(order.member_price_total) if order.member_price_total else None,
+            'paid_amount': float(order.paid_amount) if order.paid_amount else 0.0,
+            'points_earned': int(order.points_earned) if order.points_earned else 0,
+            'points_used': int(order.points_used) if order.points_used else 0,
+            'discount_amount': float(order.discount_amount) if order.discount_amount else 0.0,
             'created_at': order.created_at,
-            'items': order.items,
+            'items': items_list,  # 转换后的字典列表
             'total_quantity': total_quantity,
-            'item_count': len(order.items)
+            'item_count': len(items_list)
         })
     
-    # 获取积分变动记录
-    points_history = PointsHistory.query.filter_by(member_id=id).order_by(PointsHistory.created_at.desc()).all()
+    # 获取积分变动记录 - 转换为简单字典
+    points_history_query = PointsHistory.query.filter_by(member_id=id).order_by(PointsHistory.created_at.desc()).all()
+    points_history = []
+    for ph in points_history_query:
+        points_history.append({
+            'id': ph.id,
+            'member_id': ph.member_id,
+            'order_id': ph.order_id,
+            'points_change': int(ph.points_change) if ph.points_change else 0,
+            'points_type': ph.points_type,
+            'description': ph.description,
+            'created_at': ph.created_at
+        })
     
     # 统计数据
     total_orders = len(orders)
-    total_spent = sum(order.paid_amount for order in orders) if orders else 0
-    total_points_earned = sum(ph.points_change for ph in points_history if ph.points_type == 'earn')
-    total_points_used = sum(abs(ph.points_change) for ph in points_history if ph.points_type == 'use')
+    total_spent = sum(float(order.paid_amount) for order in orders) if orders else 0.0
+    
+    # 统计积分
+    total_points_earned = 0
+    total_points_used = 0
+    for ph in points_history:
+        if ph['points_type'] == 'earn':
+            total_points_earned += ph['points_change']
+        else:
+            total_points_used += abs(ph['points_change'])
+    
+    # 会员信息转换为简单字典
+    member_dict = {
+        'id': member.id,
+        'phone': member.phone,
+        'name': member.name,
+        'points': int(member.points) if member.points else 0,
+        'created_at': member.created_at
+    }
     
     return render_template('member_detail.html',
-                         member=member,
+                         member=member_dict,
                          orders=order_list,
                          points_history=points_history,
                          total_orders=total_orders,
