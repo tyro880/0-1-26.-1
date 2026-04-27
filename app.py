@@ -380,7 +380,7 @@ def member_detail(id):
             'points_used': int(order.points_used) if order.points_used else 0,
             'discount_amount': float(order.discount_amount) if order.discount_amount else 0.0,
             'created_at': order.created_at,
-            'items': items_list,  # 转换后的字典列表
+            'order_items': items_list,  # 转换后的字典列表
             'total_quantity': total_quantity,
             'item_count': len(items_list)
         })

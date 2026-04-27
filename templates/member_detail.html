@@ -164,7 +164,7 @@
                     <!-- 商品列表 -->
                     <div class="mt-2">
                         <small class="text-muted">
-                            {% for item in order.items %}
+                            {% for item in order.order_items %}
                             <span class="badge bg-secondary me-1 mb-1">
                                 {{ item.product_name }} × {{ item.quantity }}
                             </span>
