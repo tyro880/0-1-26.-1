@@ -85,11 +85,24 @@ class StockHistory(db.Model):
         }
 
 
+class Supplier(db.Model):
+    """供应商表"""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False, unique=True)  # 供应商名称
+    contact_person = db.Column(db.String(50), nullable=True)  # 联系人
+    phone = db.Column(db.String(20), nullable=True)  # 联系电话
+    address = db.Column(db.String(200), nullable=True)  # 地址
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    purchase_orders = db.relationship('PurchaseOrder', backref='supplier_ref', lazy=True)
+
+
 class PurchaseOrder(db.Model):
     """采购单表"""
     id = db.Column(db.Integer, primary_key=True)
     purchase_no = db.Column(db.String(20), unique=True, nullable=False)
-    supplier = db.Column(db.String(100), nullable=False)  # 供应商
+    supplier = db.Column(db.String(100), nullable=False)  # 供应商名称
+    supplier_id = db.Column(db.Integer, db.ForeignKey('supplier.id'), nullable=True)  # 关联供应商ID
     total_quantity = db.Column(db.Integer, default=0)  # 总数量
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
@@ -210,8 +223,28 @@ def migrate_database():
             except Exception as e:
                 print(f'添加字段失败: {e}')
         
-        # 创建缺失的表（StockHistory, PurchaseOrder, PurchaseItem）
+        # 创建缺失的表
         db.create_all()
+        
+        # 插入默认供应商数据（如果表为空）
+        if Supplier.query.count() == 0:
+            default_suppliers = [
+                {'name': '可口可乐经销商', 'contact_person': '张经理', 'phone': '13800138001'},
+                {'name': '百事食品供应商', 'contact_person': '李经理', 'phone': '13800138002'},
+                {'name': '农夫山泉总代理', 'contact_person': '王经理', 'phone': '13800138003'},
+                {'name': '联合利华经销商', 'contact_person': '赵经理', 'phone': '13800138004'},
+                {'name': '本地农产品批发市场', 'contact_person': '刘经理', 'phone': '13800138005'},
+            ]
+            for sup in default_suppliers:
+                supplier = Supplier(
+                    name=sup['name'],
+                    contact_person=sup['contact_person'],
+                    phone=sup['phone']
+                )
+                db.session.add(supplier)
+            db.session.commit()
+            print('已添加默认供应商数据！')
+        
         print('数据库迁移完成！')
 
 
@@ -235,6 +268,25 @@ def init_database():
             if not Category.query.filter_by(name=cat_name).first():
                 category = Category(name=cat_name)
                 db.session.add(category)
+        
+        db.session.commit()
+        
+        # 插入默认供应商数据
+        default_suppliers = [
+            {'name': '可口可乐经销商', 'contact_person': '张经理', 'phone': '13800138001'},
+            {'name': '百事食品供应商', 'contact_person': '李经理', 'phone': '13800138002'},
+            {'name': '农夫山泉总代理', 'contact_person': '王经理', 'phone': '13800138003'},
+            {'name': '联合利华经销商', 'contact_person': '赵经理', 'phone': '13800138004'},
+            {'name': '本地农产品批发市场', 'contact_person': '刘经理', 'phone': '13800138005'},
+        ]
+        for sup in default_suppliers:
+            if not Supplier.query.filter_by(name=sup['name']).first():
+                supplier = Supplier(
+                    name=sup['name'],
+                    contact_person=sup['contact_person'],
+                    phone=sup['phone']
+                )
+                db.session.add(supplier)
         
         db.session.commit()
         
@@ -950,6 +1002,9 @@ def purchase():
     all_products = Product.query.all()
     low_stock_products = [p for p in all_products if p.is_low_stock()]
     
+    # 获取所有供应商
+    suppliers = Supplier.query.order_by(Supplier.name).all()
+    
     # 获取选中的商品ID（如果有）
     selected_ids = request.args.getlist('select')
     selected_ids = [int(id) for id in selected_ids if id.isdigit()]
@@ -957,6 +1012,7 @@ def purchase():
     return render_template('purchase.html',
                          low_stock_products=low_stock_products,
                          all_products=all_products,
+                         suppliers=suppliers,
                          selected_ids=selected_ids)
 
 
@@ -966,13 +1022,21 @@ def process_purchase():
     try:
         data = request.get_json()
         items = data.get('items', [])
-        supplier = data.get('supplier', '').strip()
+        supplier_id = data.get('supplier_id')
+        supplier_name = data.get('supplier_name', '').strip()
         
         if not items:
             return jsonify({'success': False, 'message': '请选择要采购的商品'})
         
-        if not supplier:
-            return jsonify({'success': False, 'message': '请输入供应商名称'})
+        # 获取供应商名称
+        supplier_obj = None
+        if supplier_id:
+            supplier_obj = Supplier.query.get(supplier_id)
+            if supplier_obj:
+                supplier_name = supplier_obj.name
+        
+        if not supplier_name:
+            return jsonify({'success': False, 'message': '请选择供应商'})
         
         # 生成采购单号
         purchase_no = generate_purchase_no()
@@ -981,7 +1045,8 @@ def process_purchase():
         total_quantity = sum(item['quantity'] for item in items)
         purchase_order = PurchaseOrder(
             purchase_no=purchase_no,
-            supplier=supplier,
+            supplier=supplier_name,
+            supplier_id=supplier_obj.id if supplier_obj else None,
             total_quantity=total_quantity
         )
         db.session.add(purchase_order)
@@ -1015,7 +1080,7 @@ def process_purchase():
                 quantity=quantity,
                 change_type='purchase',
                 reference_id=purchase_order.id,
-                supplier=supplier,
+                supplier=supplier_name,
                 remark=f'采购入库，采购单号：{purchase_no}'
             )
             db.session.add(stock_history)
@@ -1025,7 +1090,7 @@ def process_purchase():
         return jsonify({
             'success': True,
             'purchase_no': purchase_no,
-            'supplier': supplier,
+            'supplier': supplier_name,
             'total_quantity': total_quantity,
             'message': f'采购入库成功！采购单号：{purchase_no}'
         })
