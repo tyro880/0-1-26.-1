@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+
+{% block title %}供应商管理 - 超市收银管理系统{% endblock %}
+
+{% block content %}
+<!-- 页面标题和操作按钮 -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">
+        <i class="bi bi-building text-primary"></i> 供应商管理
+    </h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addSupplierModal">
+        <i class="bi bi-plus-lg me-1"></i>新增供应商
+    </button>
+</div>
+
+<!-- 搜索区域 -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('suppliers') }}" class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label fw-small text-muted">搜索供应商</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-white">
+                        <i class="bi bi-search text-muted"></i>
+                    </span>
+                    <input type="text" class="form-control" name="search" 
+                           placeholder="输入供应商名称、联系人或电话..." 
+                           value="{{ search_query }}">
+                </div>
+            </div>
+            <div class="col-md-6">
+                <button type="submit" class="btn btn-primary me-2">
+                    <i class="bi bi-search me-1"></i>搜索
+                </button>
+                <a href="{{ url_for('suppliers') }}" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 供应商列表表格 -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <span class="text-muted">共 <strong class="text-primary">{{ suppliers|length }}</strong> 个供应商</span>
+    </div>
+    <div class="card-body p-0">
+        {% if suppliers %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="px-3">供应商名称</th>
+                        <th class="px-3">联系人</th>
+                        <th class="px-3">联系电话</th>
+                        <th class="px-3">地址</th>
+                        <th class="px-3">添加时间</th>
+                        <th class="px-3 text-center">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for supplier in suppliers %}
+                    <tr data-supplier-id="{{ supplier.id }}"
+                        data-supplier-name="{{ supplier.name }}"
+                        data-supplier-contact="{{ supplier.contact_person or '' }}"
+                        data-supplier-phone="{{ supplier.phone or '' }}"
+                        data-supplier-address="{{ supplier.address or '' }}">
+                        <td class="px-3">
+                            <div class="d-flex align-items-center">
+                                <div class="flex-shrink-0 me-3">
+                                    <div class="rounded-circle bg-primary bg-opacity-10 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                                        <i class="bi bi-building text-primary"></i>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="fw-bold">{{ supplier.name }}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-3">
+                            {{ supplier.contact_person or '-' }}
+                        </td>
+                        <td class="px-3">
+                            {% if supplier.phone %}
+                            <code class="text-muted">{{ supplier.phone }}</code>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-3 text-muted small">
+                            {{ supplier.address or '-' }}
+                        </td>
+                        <td class="px-3 text-muted small">
+                            {{ supplier.created_at.strftime('%Y-%m-%d %H:%M') if supplier.created_at else '-' }}
+                        </td>
+                        <td class="px-3 text-center">
+                            <button type="button" class="btn btn-sm btn-outline-primary me-1 edit-supplier-btn" 
+                                    title="编辑">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger delete-supplier-btn" 
+                                    title="删除">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="bi bi-building text-muted" style="font-size: 3rem;"></i>
+            <h5 class="mt-3 text-muted">暂无供应商数据</h5>
+            <p class="text-muted mb-4">
+                {% if search_query %}
+                未找到符合条件的供应商，请尝试其他搜索条件
+                {% else %}
+                点击上方按钮添加第一位供应商
+                {% endif %}
+            </p>
+            {% if not search_query %}
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addSupplierModal">
+                <i class="bi bi-plus-lg me-1"></i>新增供应商
+            </button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 新增供应商模态框 -->
+<div class="modal fade" id="addSupplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title">
+                    <i class="bi bi-plus-circle text-primary me-2"></i>新增供应商
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('add_supplier') }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">供应商名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" 
+                               placeholder="请输入供应商名称" required>
+                        <div class="form-text text-muted">供应商名称不能重复</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">联系人</label>
+                        <input type="text" class="form-control" name="contact_person" 
+                               placeholder="请输入联系人姓名">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">联系电话</label>
+                        <input type="tel" class="form-control" name="phone" 
+                               placeholder="请输入联系电话">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">地址</label>
+                        <textarea class="form-control" name="address" rows="2" 
+                                  placeholder="请输入供应商地址"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1"></i>确认添加
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 编辑供应商模态框 -->
+<div class="modal fade" id="editSupplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title">
+                    <i class="bi bi-pencil-square text-primary me-2"></i>编辑供应商
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="editSupplierForm" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">供应商名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" id="editSupplierName" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">联系人</label>
+                        <input type="text" class="form-control" name="contact_person" id="editSupplierContactPerson">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">联系电话</label>
+                        <input type="tel" class="form-control" name="phone" id="editSupplierPhone">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-small text-muted">地址</label>
+                        <textarea class="form-control" name="address" id="editSupplierAddress" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1"></i>保存修改
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 删除确认模态框 -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title">
+                    <i class="bi bi-exclamation-triangle text-warning me-2"></i>确认删除
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <p class="mb-0">确定要删除供应商 <strong id="deleteSupplierName" class="text-danger"></strong> 吗？</p>
+                <p class="text-muted small mt-2">此操作不可恢复</p>
+                <p class="text-muted small mt-1">如果该供应商有关联商品或采购记录，将无法删除</p>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <form id="deleteForm" method="POST" style="display:inline;">
+                    <button type="submit" class="btn btn-danger">
+                        <i class="bi bi-trash me-1"></i>确认删除
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 编辑供应商按钮点击事件
+    document.querySelectorAll('.edit-supplier-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const row = this.closest('tr');
+            const id = row.dataset.supplierId;
+            const name = row.dataset.supplierName;
+            const contact = row.dataset.supplierContact;
+            const phone = row.dataset.supplierPhone;
+            const address = row.dataset.supplierAddress;
+            
+            document.getElementById('editSupplierName').value = name;
+            document.getElementById('editSupplierContactPerson').value = contact;
+            document.getElementById('editSupplierPhone').value = phone;
+            document.getElementById('editSupplierAddress').value = address;
+            document.getElementById('editSupplierForm').action = '/suppliers/edit/' + id;
+            
+            const modal = new bootstrap.Modal(document.getElementById('editSupplierModal'));
+            modal.show();
+        });
+    });
+    
+    // 删除供应商按钮点击事件
+    document.querySelectorAll('.delete-supplier-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const row = this.closest('tr');
+            const id = row.dataset.supplierId;
+            const name = row.dataset.supplierName;
+            
+            document.getElementById('deleteSupplierName').textContent = name;
+            document.getElementById('deleteForm').action = '/suppliers/delete/' + id;
+            
+            const modal = new bootstrap.Modal(document.getElementById('deleteModal'));
+            modal.show();
+        });
+    });
+});
+</script>
+{% endblock %}
