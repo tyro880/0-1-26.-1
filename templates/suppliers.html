@@ -61,7 +61,11 @@
                 </thead>
                 <tbody>
                     {% for supplier in suppliers %}
-                    <tr>
+                    <tr data-supplier-id="{{ supplier.id }}"
+                        data-supplier-name="{{ supplier.name }}"
+                        data-supplier-contact="{{ supplier.contact_person or '' }}"
+                        data-supplier-phone="{{ supplier.phone or '' }}"
+                        data-supplier-address="{{ supplier.address or '' }}">
                         <td class="px-3">
                             <div class="d-flex align-items-center">
                                 <div class="flex-shrink-0 me-3">
@@ -91,13 +95,11 @@
                             {{ supplier.created_at.strftime('%Y-%m-%d %H:%M') if supplier.created_at else '-' }}
                         </td>
                         <td class="px-3 text-center">
-                            <button type="button" class="btn btn-sm btn-outline-primary me-1" 
-                                    onclick="showEditSupplier({{ supplier.id }}, '{{ supplier.name|escapejs }}', '{{ supplier.contact_person|escapejs if supplier.contact_person else '' }}', '{{ supplier.phone|escapejs if supplier.phone else '' }}', '{{ supplier.address|escapejs if supplier.address else '' }}')" 
+                            <button type="button" class="btn btn-sm btn-outline-primary me-1 edit-supplier-btn" 
                                     title="编辑">
                                 <i class="bi bi-pencil"></i>
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" 
-                                    onclick="confirmDelete({{ supplier.id }}, '{{ supplier.name|escapejs }}')" 
+                            <button type="button" class="btn btn-sm btn-outline-danger delete-supplier-btn" 
                                     title="删除">
                                 <i class="bi bi-trash"></i>
                             </button>
@@ -243,22 +245,42 @@
 
 {% block extra_js %}
 <script>
-function showEditSupplier(id, name, contact_person, phone, address) {
-    document.getElementById('editSupplierName').value = name;
-    document.getElementById('editSupplierContactPerson').value = contact_person;
-    document.getElementById('editSupplierPhone').value = phone;
-    document.getElementById('editSupplierAddress').value = address;
-    document.getElementById('editSupplierForm').action = '/suppliers/edit/' + id;
+document.addEventListener('DOMContentLoaded', function() {
+    // 编辑供应商按钮点击事件
+    document.querySelectorAll('.edit-supplier-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const row = this.closest('tr');
+            const id = row.dataset.supplierId;
+            const name = row.dataset.supplierName;
+            const contact = row.dataset.supplierContact;
+            const phone = row.dataset.supplierPhone;
+            const address = row.dataset.supplierAddress;
+            
+            document.getElementById('editSupplierName').value = name;
+            document.getElementById('editSupplierContactPerson').value = contact;
+            document.getElementById('editSupplierPhone').value = phone;
+            document.getElementById('editSupplierAddress').value = address;
+            document.getElementById('editSupplierForm').action = '/suppliers/edit/' + id;
+            
+            const modal = new bootstrap.Modal(document.getElementById('editSupplierModal'));
+            modal.show();
+        });
+    });
     
-    var modal = new bootstrap.Modal(document.getElementById('editSupplierModal'));
-    modal.show();
-}
-
-function confirmDelete(id, name) {
-    document.getElementById('deleteSupplierName').textContent = name;
-    document.getElementById('deleteForm').action = '/suppliers/delete/' + id;
-    var modal = new bootstrap.Modal(document.getElementById('deleteModal'));
-    modal.show();
-}
+    // 删除供应商按钮点击事件
+    document.querySelectorAll('.delete-supplier-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const row = this.closest('tr');
+            const id = row.dataset.supplierId;
+            const name = row.dataset.supplierName;
+            
+            document.getElementById('deleteSupplierName').textContent = name;
+            document.getElementById('deleteForm').action = '/suppliers/delete/' + id;
+            
+            const modal = new bootstrap.Modal(document.getElementById('deleteModal'));
+            modal.show();
+        });
+    });
+});
 </script>
 {% endblock %}
