@@ -1176,7 +1176,10 @@ def get_product_stock_history(id):
             'name': product.name,
             'barcode': product.barcode,
             'stock': product.stock,
-            'stock_alert_threshold': product.stock_alert_threshold
+            'stock_alert_threshold': product.stock_alert_threshold,
+            'cost_price': product.cost_price,
+            'sale_price': product.sale_price,
+            'member_price': product.member_price
         },
         'history': history_list
     })

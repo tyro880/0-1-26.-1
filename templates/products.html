@@ -329,17 +329,22 @@ function confirmDelete(id, name) {
 function showProductDetail(id) {
     currentProductId = id;
     
-    // 重置标签页到基本信息
+    // 先显示模态框
+    var modal = new bootstrap.Modal(document.getElementById('productDetailModal'));
+    modal.show();
+    
+    // 重置标签页到基本信息（模态框显示后再操作）
     const triggerEl = document.querySelector('#basicInfoTab');
-    const tab = new bootstrap.Tab(triggerEl);
-    tab.show();
+    if (triggerEl) {
+        const tab = new bootstrap.Tab(triggerEl);
+        tab.show();
+    }
     
     // 显示加载状态
     document.getElementById('stockHistoryLoading').style.display = 'block';
     document.getElementById('stockHistoryContent').style.display = 'none';
     
-    // 从页面中获取商品信息（简化处理）
-    // 实际项目中应该从API获取，这里直接从页面数据或重新请求
+    // 从API获取商品信息
     fetch(`/api/product/${id}/stock_history`)
         .then(response => response.json())
         .then(data => {
@@ -371,11 +376,13 @@ function showProductDetail(id) {
                 
                 // 设置编辑链接
                 document.getElementById('detailEditLink').href = '/products/edit/' + id;
-                
-                // 显示模态框
-                var modal = new bootstrap.Modal(document.getElementById('productDetailModal'));
-                modal.show();
             }
+        })
+        .catch(error => {
+            console.error('Error loading product detail:', error);
+            // 显示错误信息
+            document.getElementById('detailName').textContent = '加载失败';
+            document.getElementById('detailBarcode').textContent = '-';
         });
 }
 
