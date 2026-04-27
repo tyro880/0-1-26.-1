@@ -152,8 +152,25 @@
                                    value="{{ product.stock if product else '0' }}" 
                                    min="0" required>
                         </div>
+                    </div>
+
+                    <!-- 库存预警值 -->
+                    <div class="mb-3">
+                        <label for="stock_alert_threshold" class="form-label fw-bold">
+                            库存预警值（件）
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white">
+                                <i class="bi bi-exclamation-triangle text-warning"></i>
+                            </span>
+                            <input type="number" class="form-control" 
+                                   id="stock_alert_threshold" name="stock_alert_threshold" 
+                                   placeholder="10" 
+                                   value="{{ product.stock_alert_threshold if product and product.stock_alert_threshold else '10' }}" 
+                                   min="1" required>
+                        </div>
                         <div class="form-text text-muted">
-                            库存小于10件时会在仪表盘显示红色警告
+                            当库存低于此值时，商品会标红显示"库存不足"，默认为10件
                         </div>
                     </div>
                 </div>

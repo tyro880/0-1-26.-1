@@ -140,9 +140,9 @@
                                 <div>
                                     {% if product.stock == 0 %}
                                     <span class="badge bg-secondary">已售罄</span>
-                                    {% elif product.stock < 10 %}
+                                    {% elif product.stock < product.stock_alert_threshold %}
                                     <span class="badge bg-danger">
-                                        <i class="bi bi-exclamation-circle me-1"></i>仅剩{{ product.stock }}件
+                                        <i class="bi bi-exclamation-circle me-1"></i>库存不足: {{ product.stock }}件
                                     </span>
                                     {% else %}
                                     <span class="badge bg-success">库存充足</span>
@@ -974,6 +974,13 @@ async function processCheckout() {
             
             const modal = new bootstrap.Modal(document.getElementById('successModal'));
             modal.show();
+            
+            // 显示售罄提示（如果有商品售罄）
+            if (data.sold_out_products && data.sold_out_products.length > 0) {
+                setTimeout(function() {
+                    showToast(data.sold_out_message, 'warning');
+                }, 500);
+            }
         } else {
             showToast(data.message, 'danger');
         }

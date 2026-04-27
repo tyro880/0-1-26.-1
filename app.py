@@ -33,7 +33,10 @@ class Product(db.Model):
     sale_price = db.Column(db.Float, nullable=False)  # 售价
     member_price = db.Column(db.Float, nullable=True)  # 会员价（可为空，为空时用售价）
     stock = db.Column(db.Integer, default=0)           # 库存
+    stock_alert_threshold = db.Column(db.Integer, default=10)  # 库存预警值，默认10件
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    stock_history = db.relationship('StockHistory', backref='product', lazy=True)
 
     def to_dict(self):
         return {
@@ -44,12 +47,64 @@ class Product(db.Model):
             'cost_price': self.cost_price,
             'sale_price': self.sale_price,
             'member_price': self.member_price,
-            'stock': self.stock
+            'stock': self.stock,
+            'stock_alert_threshold': self.stock_alert_threshold
         }
     
     def get_member_price(self):
         """获取会员价，如果没有设置会员价则返回售价"""
         return self.member_price if self.member_price and self.member_price > 0 else self.sale_price
+    
+    def is_low_stock(self):
+        """检查是否库存不足（低于预警值）"""
+        return self.stock < self.stock_alert_threshold
+
+
+class StockHistory(db.Model):
+    """库存变动记录表"""
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)  # 变动数量（正数为增加，负数为减少）
+    change_type = db.Column(db.String(20), nullable=False)  # 类型：sale（销售出库）、purchase（采购入库）、adjust（库存调整）
+    reference_id = db.Column(db.Integer, nullable=True)  # 关联ID（订单ID或采购单ID）
+    supplier = db.Column(db.String(100), nullable=True)  # 供应商（采购入库时记录）
+    remark = db.Column(db.String(200), nullable=True)  # 备注
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'product_id': self.product_id,
+            'product_name': self.product.name if self.product else '',
+            'quantity': self.quantity,
+            'change_type': self.change_type,
+            'change_type_name': '销售出库' if self.change_type == 'sale' else '采购入库' if self.change_type == 'purchase' else '库存调整',
+            'supplier': self.supplier,
+            'remark': self.remark,
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else ''
+        }
+
+
+class PurchaseOrder(db.Model):
+    """采购单表"""
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_no = db.Column(db.String(20), unique=True, nullable=False)
+    supplier = db.Column(db.String(100), nullable=False)  # 供应商
+    total_quantity = db.Column(db.Integer, default=0)  # 总数量
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    items = db.relationship('PurchaseItem', backref='purchase_order', lazy=True)
+
+
+class PurchaseItem(db.Model):
+    """采购单明细表"""
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_order_id = db.Column(db.Integer, db.ForeignKey('purchase_order.id'), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)  # 采购数量
+    cost_price = db.Column(db.Float, nullable=False)  # 采购时的进价
+    
+    product_ref = db.relationship('Product', backref='purchase_items', lazy=True)
 
 
 class Member(db.Model):
@@ -131,6 +186,33 @@ def generate_order_no():
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     random_num = str(random.randint(1000, 9999))
     return f'SO{timestamp}{random_num}'
+
+
+def generate_purchase_no():
+    """生成采购单号：YYYYMMDDHHMMSS+4位随机数"""
+    import random
+    timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
+    random_num = str(random.randint(1000, 9999))
+    return f'PO{timestamp}{random_num}'
+
+
+def migrate_database():
+    """数据库迁移：添加新字段和新表"""
+    with app.app_context():
+        inspector = db.inspect(db.engine)
+        
+        # 检查product表是否有stock_alert_threshold字段
+        columns = [col['name'] for col in inspector.get_columns('product')]
+        if 'stock_alert_threshold' not in columns:
+            try:
+                db.engine.execute('ALTER TABLE product ADD COLUMN stock_alert_threshold INTEGER DEFAULT 10')
+                print('已添加字段: product.stock_alert_threshold')
+            except Exception as e:
+                print(f'添加字段失败: {e}')
+        
+        # 创建缺失的表（StockHistory, PurchaseOrder, PurchaseItem）
+        db.create_all()
+        print('数据库迁移完成！')
 
 
 def init_database():
@@ -284,8 +366,9 @@ def index():
     member_sales = sum(order.total_amount for order in member_orders)
     member_ratio = (member_sales / total_sales * 100) if total_sales > 0 else 0
     
-    # 库存不足的商品 (库存 < 10)
-    low_stock_products = Product.query.filter(Product.stock < 10).all()
+    # 库存不足的商品 (库存 < 预警值)
+    all_products = Product.query.all()
+    low_stock_products = [p for p in all_products if p.is_low_stock()]
     
     return render_template('index.html', 
                          today_sales=today_sales,
@@ -489,6 +572,7 @@ def add_product():
         member_price_str = request.form.get('member_price', '').strip()
         member_price = float(member_price_str) if member_price_str else None
         stock = int(request.form['stock'])
+        stock_alert_threshold = int(request.form.get('stock_alert_threshold', 10))
         
         # 检查条码是否已存在
         if Product.query.filter_by(barcode=barcode).first():
@@ -502,7 +586,8 @@ def add_product():
             cost_price=cost_price,
             sale_price=sale_price,
             member_price=member_price,
-            stock=stock
+            stock=stock,
+            stock_alert_threshold=stock_alert_threshold
         )
         db.session.add(product)
         db.session.commit()
@@ -530,6 +615,7 @@ def edit_product(id):
         product.member_price = float(member_price_str) if member_price_str else None
         
         product.stock = int(request.form['stock'])
+        product.stock_alert_threshold = int(request.form.get('stock_alert_threshold', 10))
         
         # 检查条码是否已被其他商品使用
         existing = Product.query.filter_by(barcode=barcode).first()
@@ -699,12 +785,17 @@ def process_order():
         db.session.flush()  # 获取订单ID
         
         # 创建订单明细并扣减库存
+        sold_out_products = []  # 记录售罄的商品
         for item in order_items:
             product = item['product']
             quantity = item['quantity']
             
             # 扣减库存
             product.stock -= quantity
+            
+            # 检查是否售罄（库存刚好扣到0）
+            if product.stock == 0:
+                sold_out_products.append(product.name)
             
             # 记录订单明细
             order_item = OrderItem(
@@ -718,6 +809,16 @@ def process_order():
                 member_subtotal=item['member_subtotal'] if member else None
             )
             db.session.add(order_item)
+            
+            # 记录库存变动（销售出库）
+            stock_history = StockHistory(
+                product_id=product.id,
+                quantity=-quantity,
+                change_type='sale',
+                reference_id=order.id,
+                remark=f'销售出库，订单号：{order_no}'
+            )
+            db.session.add(stock_history)
         
         # 更新会员积分
         if member:
@@ -766,6 +867,11 @@ def process_order():
                 'discount_amount': discount_amount,
                 'remaining_points': member.points
             })
+        
+        # 添加售罄商品提示
+        if sold_out_products:
+            response_data['sold_out_products'] = sold_out_products
+            response_data['sold_out_message'] = '、'.join(sold_out_products) + ' 已售罄'
         
         return jsonify(response_data)
         
@@ -837,14 +943,132 @@ def sales():
                          avg_order_value=avg_order_value)
 
 
+@app.route('/purchase')
+def purchase():
+    """采购入库页面"""
+    # 获取所有库存不足的商品
+    all_products = Product.query.all()
+    low_stock_products = [p for p in all_products if p.is_low_stock()]
+    
+    # 获取选中的商品ID（如果有）
+    selected_ids = request.args.getlist('select')
+    selected_ids = [int(id) for id in selected_ids if id.isdigit()]
+    
+    return render_template('purchase.html',
+                         low_stock_products=low_stock_products,
+                         all_products=all_products,
+                         selected_ids=selected_ids)
+
+
+@app.route('/api/process_purchase', methods=['POST'])
+def process_purchase():
+    """处理采购入库（API接口）"""
+    try:
+        data = request.get_json()
+        items = data.get('items', [])
+        supplier = data.get('supplier', '').strip()
+        
+        if not items:
+            return jsonify({'success': False, 'message': '请选择要采购的商品'})
+        
+        if not supplier:
+            return jsonify({'success': False, 'message': '请输入供应商名称'})
+        
+        # 生成采购单号
+        purchase_no = generate_purchase_no()
+        
+        # 创建采购单
+        total_quantity = sum(item['quantity'] for item in items)
+        purchase_order = PurchaseOrder(
+            purchase_no=purchase_no,
+            supplier=supplier,
+            total_quantity=total_quantity
+        )
+        db.session.add(purchase_order)
+        db.session.flush()  # 获取采购单ID
+        
+        # 处理每个采购项
+        for item in items:
+            product = Product.query.get(item['id'])
+            if not product:
+                continue
+            
+            quantity = item['quantity']
+            if quantity <= 0:
+                continue
+            
+            # 增加库存
+            product.stock += quantity
+            
+            # 创建采购明细
+            purchase_item = PurchaseItem(
+                purchase_order_id=purchase_order.id,
+                product_id=product.id,
+                quantity=quantity,
+                cost_price=product.cost_price
+            )
+            db.session.add(purchase_item)
+            
+            # 记录库存变动
+            stock_history = StockHistory(
+                product_id=product.id,
+                quantity=quantity,
+                change_type='purchase',
+                reference_id=purchase_order.id,
+                supplier=supplier,
+                remark=f'采购入库，采购单号：{purchase_no}'
+            )
+            db.session.add(stock_history)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'purchase_no': purchase_no,
+            'supplier': supplier,
+            'total_quantity': total_quantity,
+            'message': f'采购入库成功！采购单号：{purchase_no}'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)})
+
+
+@app.route('/api/product/<int:id>/stock_history')
+def get_product_stock_history(id):
+    """获取商品的库存变动记录（API接口）"""
+    product = Product.query.get_or_404(id)
+    
+    # 获取库存变动记录
+    stock_history = StockHistory.query.filter_by(product_id=id).order_by(StockHistory.created_at.desc()).all()
+    
+    # 转换为字典列表
+    history_list = [h.to_dict() for h in stock_history]
+    
+    return jsonify({
+        'success': True,
+        'product': {
+            'id': product.id,
+            'name': product.name,
+            'barcode': product.barcode,
+            'stock': product.stock,
+            'stock_alert_threshold': product.stock_alert_threshold
+        },
+        'history': history_list
+    })
+
+
 # ==================== 程序入口 ====================
 
 if __name__ == '__main__':
-    # 检查数据库是否存在，不存在则初始化
+    # 检查数据库是否存在，不存在则初始化，存在则迁移
     db_path = os.path.join(basedir, 'supermarket.db')
     if not os.path.exists(db_path):
         with app.app_context():
             init_database()
+    else:
+        migrate_database()
     
     print("\n" + "="*50)
     print("超市收银管理系统已启动！")

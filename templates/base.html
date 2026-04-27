@@ -47,6 +47,12 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'purchase' %}active{% endif %}" 
+                           href="{{ url_for('purchase') }}">
+                            <i class="bi bi-cart-plus me-1"></i>采购入库
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'sales' %}active{% endif %}" 
                            href="{{ url_for('sales') }}">
                             <i class="bi bi-receipt me-1"></i>销售记录
