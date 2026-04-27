@@ -1,0 +1,420 @@
+{% extends "base.html" %}
+
+{% block title %}采购入库 - 超市收银管理系统{% endblock %}
+
+{% block extra_css %}
+<style>
+.product-row.selected {
+    background-color: #e7f1ff !important;
+}
+.product-row.selected td {
+    background-color: #e7f1ff !important;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 面包屑导航 -->
+<nav aria-label="breadcrumb" class="mb-4">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+            <a href="{{ url_for('index') }}" class="text-decoration-none">首页</a>
+        </li>
+        <li class="breadcrumb-item active" aria-current="page">
+            采购入库
+        </li>
+    </ol>
+</nav>
+
+<!-- 页面标题 -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">
+        <i class="bi bi-cart-plus text-primary"></i> 采购入库
+    </h1>
+</div>
+
+<!-- 供应商输入 -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">
+                    <i class="bi bi-building text-primary me-1"></i>供应商名称 <span class="text-danger">*</span>
+                </label>
+                <input type="text" class="form-control" id="supplierInput" 
+                       placeholder="请输入供应商名称" required>
+            </div>
+            <div class="col-md-6 text-end">
+                <button type="button" class="btn btn-primary btn-lg" id="confirmPurchaseBtn" 
+                        onclick="confirmPurchase()" disabled>
+                    <i class="bi bi-check-lg me-1"></i>确认入库
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 库存预警商品列表 -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-bold">
+                <i class="bi bi-exclamation-triangle text-warning me-2"></i>库存预警商品
+                <span class="badge bg-danger ms-2">{{ low_stock_products|length }}</span>
+            </h5>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="selectAllLowStock" 
+                       onchange="toggleSelectAllLowStock()">
+                <label class="form-check-label" for="selectAllLowStock">
+                    全选
+                </label>
+            </div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if low_stock_products %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="px-3" style="width: 50px;">选择</th>
+                        <th class="px-3">商品名称</th>
+                        <th class="px-3">条码</th>
+                        <th class="px-3">分类</th>
+                        <th class="px-3">预警值</th>
+                        <th class="px-3">当前库存</th>
+                        <th class="px-3">建议采购</th>
+                        <th class="px-3" style="width: 150px;">采购数量</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in low_stock_products %}
+                    <tr class="product-row {% if product.id in selected_ids %}selected{% endif %}" data-product-id="{{ product.id }}">
+                        <td class="px-3">
+                            <input class="form-check-input product-checkbox" type="checkbox" 
+                                   data-product-id="{{ product.id }}"
+                                   {% if product.id in selected_ids %}checked{% endif %}
+                                   onchange="toggleProductSelection(this)">
+                        </td>
+                        <td class="px-3 fw-bold text-danger">{{ product.name }}</td>
+                        <td class="px-3">
+                            <code class="text-muted small">{{ product.barcode }}</code>
+                        </td>
+                        <td class="px-3">
+                            <span class="badge bg-secondary">{{ product.category_obj.name }}</span>
+                        </td>
+                        <td class="px-3">
+                            <span class="badge bg-secondary">{{ product.stock_alert_threshold }} 件</span>
+                        </td>
+                        <td class="px-3">
+                            <span class="badge bg-danger rounded-pill">
+                                <i class="bi bi-exclamation-circle me-1"></i>{{ product.stock }}
+                            </span>
+                        </td>
+                        <td class="px-3">
+                            <span class="text-muted">建议 ≥ {{ product.stock_alert_threshold - product.stock }} 件</span>
+                        </td>
+                        <td class="px-3">
+                            <input type="number" class="form-control form-control-sm purchase-quantity" 
+                                   data-product-id="{{ product.id }}"
+                                   min="1" value="{{ product.stock_alert_threshold - product.stock + 5 }}"
+                                   {% if product.id not in selected_ids %}disabled{% endif %}>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="bi bi-check-circle-fill text-success" style="font-size: 3rem;"></i>
+            <h5 class="mt-3 text-success">所有商品库存充足！</h5>
+            <p class="text-muted mb-0">没有库存预警的商品</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 全部商品列表（可展开） -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-bottom py-3" 
+         style="cursor: pointer;" 
+         onclick="toggleAllProducts()">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-bold">
+                <i class="bi bi-box-seam text-primary me-2"></i>全部商品
+            </h5>
+            <i class="bi bi-chevron-down text-muted" id="allProductsIcon"></i>
+        </div>
+    </div>
+    <div class="card-body p-0" id="allProductsContainer" style="display: none;">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="px-3" style="width: 50px;">选择</th>
+                        <th class="px-3">商品名称</th>
+                        <th class="px-3">条码</th>
+                        <th class="px-3">分类</th>
+                        <th class="px-3">库存</th>
+                        <th class="px-3" style="width: 150px;">采购数量</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in all_products %}
+                    <tr class="product-row {% if product.id in selected_ids and not product.is_low_stock() %}selected{% endif %}" data-product-id="{{ product.id }}">
+                        <td class="px-3">
+                            <input class="form-check-input product-checkbox" type="checkbox" 
+                                   data-product-id="{{ product.id }}"
+                                   {% if product.id in selected_ids and not product.is_low_stock() %}checked{% endif %}
+                                   onchange="toggleProductSelection(this)">
+                        </td>
+                        <td class="px-3 fw-bold">{{ product.name }}</td>
+                        <td class="px-3">
+                            <code class="text-muted small">{{ product.barcode }}</code>
+                        </td>
+                        <td class="px-3">
+                            <span class="badge bg-secondary">{{ product.category_obj.name }}</span>
+                        </td>
+                        <td class="px-3">
+                            {% if product.is_low_stock() %}
+                            <span class="badge bg-danger rounded-pill">
+                                <i class="bi bi-exclamation-circle me-1"></i>{{ product.stock }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-success rounded-pill">{{ product.stock }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-3">
+                            <input type="number" class="form-control form-control-sm purchase-quantity" 
+                                   data-product-id="{{ product.id }}"
+                                   min="1" value="10"
+                                   {% if product.id not in selected_ids or product.is_low_stock() %}disabled{% endif %}>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 采购成功模态框 -->
+<div class="modal fade" id="successModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title text-success">
+                    <i class="bi bi-check-circle-fill me-2"></i>采购入库成功
+                </h5>
+            </div>
+            <div class="modal-body text-center py-4">
+                <div class="mb-3">
+                    <i class="bi bi-box-seam text-primary" style="font-size: 4rem;"></i>
+                </div>
+                <p class="mb-2">采购单号：<strong class="text-primary" id="successPurchaseNo"></strong></p>
+                <p class="mb-2">供应商：<strong id="successSupplier"></strong></p>
+                <p class="mb-0">
+                    采购数量：<span class="h4 text-primary fw-bold" id="successTotalQuantity"></span> 件
+                </p>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-primary" onclick="location.reload()">
+                    <i class="bi bi-plus-lg me-1"></i>继续采购
+                </button>
+                <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+                    <i class="bi bi-house me-1"></i>返回首页
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 已选中的商品
+let selectedProducts = {};
+
+// 初始化选中的商品
+{% for id in selected_ids %}
+selectedProducts[{{ id }}] = true;
+{% endfor %}
+
+// 展开/收起全部商品
+function toggleAllProducts() {
+    const container = document.getElementById('allProductsContainer');
+    const icon = document.getElementById('allProductsIcon');
+    
+    if (container.style.display === 'none') {
+        container.style.display = 'block';
+        icon.className = 'bi bi-chevron-up text-muted';
+    } else {
+        container.style.display = 'none';
+        icon.className = 'bi bi-chevron-down text-muted';
+    }
+}
+
+// 切换商品选中状态
+function toggleProductSelection(checkbox) {
+    const productId = checkbox.dataset.productId;
+    const row = checkbox.closest('.product-row');
+    const quantityInput = row.querySelector('.purchase-quantity');
+    
+    if (checkbox.checked) {
+        selectedProducts[productId] = true;
+        row.classList.add('selected');
+        quantityInput.disabled = false;
+    } else {
+        delete selectedProducts[productId];
+        row.classList.remove('selected');
+        quantityInput.disabled = true;
+    }
+    
+    updateSelectButton();
+}
+
+// 全选/取消全选库存预警商品
+function toggleSelectAllLowStock() {
+    const selectAll = document.getElementById('selectAllLowStock').checked;
+    const checkboxes = document.querySelectorAll('.product-checkbox');
+    
+    checkboxes.forEach(checkbox => {
+        const row = checkbox.closest('.product-row');
+        const isInLowStock = row.closest('tbody').querySelector('tr').classList.contains('table-danger') || 
+                             row.querySelector('.text-danger');
+        
+        if (row.querySelector('.text-danger') || row.classList.contains('table-danger') || 
+            row.querySelector('[class*="bg-danger"]')) {
+            checkbox.checked = selectAll;
+            toggleProductSelection(checkbox);
+        }
+    });
+}
+
+// 更新确认按钮状态
+function updateSelectButton() {
+    const btn = document.getElementById('confirmPurchaseBtn');
+    const supplier = document.getElementById('supplierInput').value.trim();
+    
+    const hasSelected = Object.keys(selectedProducts).length > 0;
+    const hasSupplier = supplier.length > 0;
+    
+    btn.disabled = !(hasSelected && hasSupplier);
+}
+
+// 监听供应商输入
+document.getElementById('supplierInput').addEventListener('input', updateSelectButton);
+
+// 确认采购入库
+async function confirmPurchase() {
+    const supplier = document.getElementById('supplierInput').value.trim();
+    
+    if (!supplier) {
+        showToast('请输入供应商名称', 'warning');
+        return;
+    }
+    
+    // 收集选中的商品和数量
+    const items = [];
+    const quantityInputs = document.querySelectorAll('.purchase-quantity');
+    
+    quantityInputs.forEach(input => {
+        const productId = input.dataset.productId;
+        if (selectedProducts[productId]) {
+            const quantity = parseInt(input.value) || 0;
+            if (quantity > 0) {
+                items.push({
+                    id: parseInt(productId),
+                    quantity: quantity
+                });
+            }
+        }
+    });
+    
+    if (items.length === 0) {
+        showToast('请选择要采购的商品并填写采购数量', 'warning');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/process_purchase', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                items: items,
+                supplier: supplier
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // 显示成功模态框
+            document.getElementById('successPurchaseNo').textContent = data.purchase_no;
+            document.getElementById('successSupplier').textContent = data.supplier;
+            document.getElementById('successTotalQuantity').textContent = data.total_quantity;
+            
+            const modal = new bootstrap.Modal(document.getElementById('successModal'));
+            modal.show();
+        } else {
+            showToast(data.message, 'danger');
+        }
+    } catch (error) {
+        showToast('采购入库失败，请重试', 'danger');
+    }
+}
+
+// 显示提示消息
+function showToast(message, type) {
+    const toastId = 'toast_' + Date.now();
+    const bgClass = {
+        'success': 'bg-success',
+        'warning': 'bg-warning',
+        'danger': 'bg-danger',
+        'info': 'bg-info'
+    }[type] || 'bg-info';
+    
+    const toastHtml = `
+        <div class="toast align-items-center text-white ${bgClass} border-0" id="${toastId}" role="alert">
+            <div class="d-flex">
+                <div class="toast-body">
+                    ${message}
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>
+    `;
+    
+    let container = document.getElementById('toastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+        container.style.zIndex = '9999';
+        document.body.appendChild(container);
+    }
+    
+    container.insertAdjacentHTML('beforeend', toastHtml);
+    
+    const toastEl = document.getElementById(toastId);
+    const toast = new bootstrap.Toast(toastEl, {
+        autohide: true,
+        delay: 2000
+    });
+    toast.show();
+    
+    toastEl.addEventListener('hidden.bs.toast', function() {
+        toastEl.remove();
+    });
+}
+
+// 页面加载完成后初始化
+document.addEventListener('DOMContentLoaded', function() {
+    updateSelectButton();
+});
+</script>
+{% endblock %}
