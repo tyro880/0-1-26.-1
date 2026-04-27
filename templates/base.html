@@ -35,6 +35,12 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint in ['suppliers', 'add_supplier', 'edit_supplier'] %}active{% endif %}" 
+                           href="{{ url_for('suppliers') }}">
+                            <i class="bi bi-building me-1"></i>供应商管理
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link {% if request.endpoint in ['members', 'member_detail'] %}active{% endif %}" 
                            href="{{ url_for('members') }}">
                             <i class="bi bi-people me-1"></i>会员管理

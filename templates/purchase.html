@@ -91,7 +91,8 @@
                         <th class="px-3">分类</th>
                         <th class="px-3">预警值</th>
                         <th class="px-3">当前库存</th>
-                        <th class="px-3" style="width: 150px;">采购数量</th>
+                        <th class="px-3" style="width: 120px;">采购数量</th>
+                        <th class="px-3" style="width: 120px;">进货单价</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -125,6 +126,16 @@
                                    min="1" 
                                    value="{{ product.stock_alert_threshold - product.stock + 5 }}"
                                    {% if product.id not in selected_ids %}disabled{% endif %}>
+                        </td>
+                        <td class="px-3">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text">¥</span>
+                                <input type="number" class="form-control purchase-cost-price" 
+                                       data-product-id="{{ product.id }}"
+                                       step="0.01" min="0.01"
+                                       value="{{ product.cost_price }}"
+                                       {% if product.id not in selected_ids %}disabled{% endif %}>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
@@ -228,15 +239,18 @@ function toggleProduct(checkbox) {
     const productId = checkbox.dataset.productId;
     const row = checkbox.closest('.product-row');
     const quantityInput = row.querySelector('.purchase-quantity');
+    const costPriceInput = row.querySelector('.purchase-cost-price');
     
     if (checkbox.checked) {
         selectedProducts[productId] = true;
         row.classList.add('selected');
         quantityInput.disabled = false;
+        costPriceInput.disabled = false;
     } else {
         delete selectedProducts[productId];
         row.classList.remove('selected');
         quantityInput.disabled = true;
+        costPriceInput.disabled = true;
     }
     
     updateButtonState();
@@ -273,18 +287,21 @@ async function confirmPurchase() {
         const productId = checkbox.dataset.productId;
         const row = checkbox.closest('.product-row');
         const quantityInput = row.querySelector('.purchase-quantity');
+        const costPriceInput = row.querySelector('.purchase-cost-price');
         const quantity = parseInt(quantityInput.value) || 0;
+        const costPrice = parseFloat(costPriceInput.value) || 0;
         
-        if (quantity > 0) {
+        if (quantity > 0 && costPrice > 0) {
             items.push({
                 id: parseInt(productId),
-                quantity: quantity
+                quantity: quantity,
+                cost_price: costPrice
             });
         }
     });
     
     if (items.length === 0) {
-        showToast('请选择要采购的商品并填写采购数量', 'warning');
+        showToast('请选择要采购的商品并填写有效的采购数量和进货单价', 'warning');
         return;
     }
     

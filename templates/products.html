@@ -194,6 +194,13 @@
                             库存变动记录
                         </button>
                     </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="purchaseHistoryTab" data-bs-toggle="tab" 
+                                data-bs-target="#purchaseHistory" type="button" role="tab"
+                                onclick="loadPurchaseHistory()">
+                            进货记录
+                        </button>
+                    </li>
                 </ul>
                 
                 <!-- 标签页内容 -->
@@ -259,6 +266,38 @@
                             <div id="stockHistoryEmpty" class="text-center py-5" style="display: none;">
                                 <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
                                 <p class="text-muted mt-2">暂无库存变动记录</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 进货记录标签页 -->
+                    <div class="tab-pane fade" id="purchaseHistory" role="tabpanel">
+                        <div id="purchaseHistoryLoading" class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">加载中...</span>
+                            </div>
+                            <p class="text-muted mt-2">加载进货记录...</p>
+                        </div>
+                        <div id="purchaseHistoryContent" style="display: none;">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>时间</th>
+                                            <th>采购单号</th>
+                                            <th>供应商</th>
+                                            <th>进货数量</th>
+                                            <th>进货单价</th>
+                                            <th>进货成本</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="purchaseHistoryTableBody">
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div id="purchaseHistoryEmpty" class="text-center py-5" style="display: none;">
+                                <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+                                <p class="text-muted mt-2">暂无进货记录</p>
                             </div>
                         </div>
                     </div>
@@ -376,6 +415,55 @@ function loadStockHistory() {
                         <td class="${qtyClass} fw-bold">${qtyDisplay}</td>
                         <td>${item.supplier || '-'}</td>
                         <td class="small text-muted">${item.remark || '-'}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            } else {
+                emptyEl.style.display = 'block';
+                tableBody.innerHTML = '';
+            }
+        })
+        .catch(error => {
+            loadingEl.style.display = 'none';
+            contentEl.style.display = 'block';
+            emptyEl.style.display = 'block';
+            emptyEl.innerHTML = `
+                <i class="bi bi-exclamation-triangle text-warning" style="font-size: 3rem;"></i>
+                <p class="text-muted mt-2">加载失败，请重试</p>
+            `;
+        });
+}
+
+function loadPurchaseHistory() {
+    if (!currentProductId) return;
+    
+    const loadingEl = document.getElementById('purchaseHistoryLoading');
+    const contentEl = document.getElementById('purchaseHistoryContent');
+    const tableBody = document.getElementById('purchaseHistoryTableBody');
+    const emptyEl = document.getElementById('purchaseHistoryEmpty');
+    
+    loadingEl.style.display = 'block';
+    contentEl.style.display = 'none';
+    
+    fetch(`/api/product/${currentProductId}/purchase_history`)
+        .then(response => response.json())
+        .then(data => {
+            loadingEl.style.display = 'none';
+            contentEl.style.display = 'block';
+            
+            if (data.success && data.history.length > 0) {
+                emptyEl.style.display = 'none';
+                tableBody.innerHTML = '';
+                
+                data.history.forEach(item => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td class="small">${item.created_at}</td>
+                        <td><code class="text-muted small">${item.purchase_no}</code></td>
+                        <td>${item.supplier || '-'}</td>
+                        <td class="text-success fw-bold">+${item.quantity}</td>
+                        <td>¥${item.cost_price.toFixed(2)}</td>
+                        <td class="text-primary fw-bold">¥${item.total_cost.toFixed(2)}</td>
                     `;
                     tableBody.appendChild(row);
                 });

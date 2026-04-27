@@ -85,6 +85,25 @@
                             {% endfor %}
                         </select>
                     </div>
+
+                    <!-- 供应商 -->
+                    <div class="mb-3">
+                        <label for="supplier_id" class="form-label fw-bold">
+                            供应商
+                        </label>
+                        <select class="form-select form-select-lg" 
+                                id="supplier_id" name="supplier_id">
+                            <option value="">请选择供应商（可选）</option>
+                            {% for supplier in suppliers %}
+                            <option value="{{ supplier.id }}" 
+                                    {% if product and product.supplier_id == supplier.id %}selected{% endif %}>
+                                <i class="bi bi-building"></i> {{ supplier.name }}
+                                {% if supplier.contact_person %} ({{ supplier.contact_person }}){% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text text-muted">选择该商品的主要供应商</div>
+                    </div>
                 </div>
 
                 <!-- 右侧列 -->

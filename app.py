@@ -29,6 +29,7 @@ class Product(db.Model):
     name = db.Column(db.String(100), nullable=False)
     barcode = db.Column(db.String(50), unique=True)
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False)
+    supplier_id = db.Column(db.Integer, db.ForeignKey('supplier.id'), nullable=True)  # 关联供应商
     cost_price = db.Column(db.Float, nullable=False)  # 进价
     sale_price = db.Column(db.Float, nullable=False)  # 售价
     member_price = db.Column(db.Float, nullable=True)  # 会员价（可为空，为空时用售价）
@@ -37,6 +38,7 @@ class Product(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     stock_history = db.relationship('StockHistory', backref='product', lazy=True)
+    supplier = db.relationship('Supplier', backref='products', lazy=True)  # 关联供应商关系
 
     def to_dict(self):
         return {
@@ -243,6 +245,14 @@ def migrate_database():
             except Exception as e:
                 print(f'添加字段失败: {e}')
         
+        # 检查product表是否有supplier_id字段
+        if 'supplier_id' not in columns:
+            try:
+                db.engine.execute('ALTER TABLE product ADD COLUMN supplier_id INTEGER')
+                print('已添加字段: product.supplier_id')
+            except Exception as e:
+                print(f'添加字段失败: {e}')
+        
         # 检查purchase_order表是否存在
         table_names = inspector.get_table_names()
         if 'purchase_order' in table_names:
@@ -421,8 +431,25 @@ def index():
     member_sales = sum(order.total_amount for order in member_orders)
     member_ratio = (member_sales / total_sales * 100) if total_sales > 0 else 0
     
-    # 库存不足的商品 (库存 < 预警值)
+    # 今日进货金额
+    today_purchase_orders = db.session.query(
+        PurchaseOrder, PurchaseItem
+    ).join(
+        PurchaseItem, PurchaseOrder.id == PurchaseItem.purchase_order_id
+    ).filter(
+        PurchaseOrder.created_at >= today_start
+    ).all()
+    
+    today_purchase_amount = sum(
+        item.quantity * item.cost_price 
+        for order, item in today_purchase_orders
+    )
+    
+    # 当前库存总成本（按当前商品的成本价计算）
     all_products = Product.query.all()
+    total_stock_cost = sum(p.stock * p.cost_price for p in all_products)
+    
+    # 库存不足的商品 (库存 < 预警值)
     low_stock_products = [p for p in all_products if p.is_low_stock()]
     
     return render_template('index.html', 
@@ -430,6 +457,8 @@ def index():
                          today_order_count=today_order_count,
                          today_new_members=today_new_members,
                          member_ratio=member_ratio,
+                         today_purchase_amount=today_purchase_amount,
+                         total_stock_cost=total_stock_cost,
                          low_stock_products=low_stock_products)
 
 
@@ -622,6 +651,8 @@ def add_product():
         name = request.form['name']
         barcode = request.form['barcode']
         category_id = request.form['category_id']
+        supplier_id_str = request.form.get('supplier_id', '').strip()
+        supplier_id = int(supplier_id_str) if supplier_id_str else None
         cost_price = float(request.form['cost_price'])
         sale_price = float(request.form['sale_price'])
         member_price_str = request.form.get('member_price', '').strip()
@@ -638,6 +669,7 @@ def add_product():
             name=name,
             barcode=barcode,
             category_id=category_id,
+            supplier_id=supplier_id,
             cost_price=cost_price,
             sale_price=sale_price,
             member_price=member_price,
@@ -650,7 +682,8 @@ def add_product():
         return redirect(url_for('products'))
     
     categories = Category.query.all()
-    return render_template('product_form.html', categories=categories, product=None)
+    suppliers = Supplier.query.order_by(Supplier.name).all()
+    return render_template('product_form.html', categories=categories, suppliers=suppliers, product=None)
 
 
 @app.route('/products/edit/<int:id>', methods=['GET', 'POST'])
@@ -662,6 +695,8 @@ def edit_product(id):
         product.name = request.form['name']
         barcode = request.form['barcode']
         product.category_id = request.form['category_id']
+        supplier_id_str = request.form.get('supplier_id', '').strip()
+        product.supplier_id = int(supplier_id_str) if supplier_id_str else None
         product.cost_price = float(request.form['cost_price'])
         product.sale_price = float(request.form['sale_price'])
         
@@ -684,7 +719,8 @@ def edit_product(id):
         return redirect(url_for('products'))
     
     categories = Category.query.all()
-    return render_template('product_form.html', categories=categories, product=product)
+    suppliers = Supplier.query.order_by(Supplier.name).all()
+    return render_template('product_form.html', categories=categories, suppliers=suppliers, product=product)
 
 
 @app.route('/products/delete/<int:id>', methods=['POST'])
@@ -1052,6 +1088,11 @@ def process_purchase():
         if not final_supplier_name:
             return jsonify({'success': False, 'message': '请选择或输入供应商名称'})
         
+        # 验证所有采购项都有成本价
+        for item in items:
+            if 'cost_price' not in item or item['cost_price'] <= 0:
+                return jsonify({'success': False, 'message': '请为所有商品填写有效的进货单价'})
+        
         # 生成采购单号
         purchase_no = generate_purchase_no()
         
@@ -1076,6 +1117,9 @@ def process_purchase():
             if quantity <= 0:
                 continue
             
+            # 获取本次采购的成本价（优先使用用户输入的，否则使用商品当前成本价）
+            cost_price = item.get('cost_price', product.cost_price)
+            
             # 增加库存
             product.stock += quantity
             
@@ -1084,7 +1128,7 @@ def process_purchase():
                 purchase_order_id=purchase_order.id,
                 product_id=product.id,
                 quantity=quantity,
-                cost_price=product.cost_price
+                cost_price=cost_price
             )
             db.session.add(purchase_item)
             
@@ -1133,6 +1177,180 @@ def get_product_stock_history(id):
             'barcode': product.barcode,
             'stock': product.stock,
             'stock_alert_threshold': product.stock_alert_threshold
+        },
+        'history': history_list
+    })
+
+
+# ==================== 供应商管理路由 ====================
+
+@app.route('/suppliers')
+def suppliers():
+    """供应商管理页面"""
+    search_query = request.args.get('search', '').strip()
+    
+    query = Supplier.query
+    
+    if search_query:
+        query = query.filter(
+            db.or_(
+                Supplier.name.contains(search_query),
+                Supplier.contact_person.contains(search_query),
+                Supplier.phone.contains(search_query)
+            )
+        )
+    
+    suppliers_list = query.order_by(Supplier.created_at.desc()).all()
+    
+    return render_template('suppliers.html',
+                         suppliers=suppliers_list,
+                         search_query=search_query)
+
+
+@app.route('/suppliers/add', methods=['POST'])
+def add_supplier():
+    """添加供应商"""
+    name = request.form.get('name', '').strip()
+    contact_person = request.form.get('contact_person', '').strip()
+    phone = request.form.get('phone', '').strip()
+    address = request.form.get('address', '').strip()
+    
+    if not name:
+        flash('供应商名称不能为空！', 'danger')
+        return redirect(url_for('suppliers'))
+    
+    # 检查名称是否已存在
+    if Supplier.query.filter_by(name=name).first():
+        flash('该供应商名称已存在！', 'danger')
+        return redirect(url_for('suppliers'))
+    
+    supplier = Supplier(
+        name=name,
+        contact_person=contact_person,
+        phone=phone,
+        address=address
+    )
+    db.session.add(supplier)
+    db.session.commit()
+    
+    flash(f'供应商 {name} 添加成功！', 'success')
+    return redirect(url_for('suppliers'))
+
+
+@app.route('/suppliers/edit/<int:id>', methods=['POST'])
+def edit_supplier(id):
+    """编辑供应商"""
+    supplier = Supplier.query.get_or_404(id)
+    
+    name = request.form.get('name', '').strip()
+    contact_person = request.form.get('contact_person', '').strip()
+    phone = request.form.get('phone', '').strip()
+    address = request.form.get('address', '').strip()
+    
+    if not name:
+        flash('供应商名称不能为空！', 'danger')
+        return redirect(url_for('suppliers'))
+    
+    # 检查名称是否已被其他供应商使用
+    existing = Supplier.query.filter_by(name=name).first()
+    if existing and existing.id != supplier.id:
+        flash('该供应商名称已存在！', 'danger')
+        return redirect(url_for('suppliers'))
+    
+    supplier.name = name
+    supplier.contact_person = contact_person
+    supplier.phone = phone
+    supplier.address = address
+    
+    db.session.commit()
+    flash(f'供应商 {name} 更新成功！', 'success')
+    return redirect(url_for('suppliers'))
+
+
+@app.route('/suppliers/delete/<int:id>', methods=['POST'])
+def delete_supplier(id):
+    """删除供应商"""
+    supplier = Supplier.query.get_or_404(id)
+    
+    # 检查是否有关联的商品
+    has_products = Product.query.filter_by(supplier_id=id).first()
+    if has_products:
+        flash('删除失败：该供应商有关联的商品，请先解除关联！', 'danger')
+        return redirect(url_for('suppliers'))
+    
+    # 检查是否有关联的采购单
+    has_purchases = PurchaseOrder.query.filter_by(supplier_id=id).first()
+    if has_purchases:
+        flash('删除失败：该供应商有关联的采购记录！', 'danger')
+        return redirect(url_for('suppliers'))
+    
+    try:
+        db.session.delete(supplier)
+        db.session.commit()
+        flash(f'供应商 {supplier.name} 删除成功！', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'删除失败：{str(e)}', 'danger')
+    
+    return redirect(url_for('suppliers'))
+
+
+@app.route('/api/suppliers')
+def get_suppliers_api():
+    """获取供应商列表（API接口）"""
+    suppliers = Supplier.query.order_by(Supplier.name).all()
+    supplier_list = [{
+        'id': s.id,
+        'name': s.name,
+        'contact_person': s.contact_person,
+        'phone': s.phone,
+        'address': s.address
+    } for s in suppliers]
+    
+    return jsonify({
+        'success': True,
+        'suppliers': supplier_list
+    })
+
+
+@app.route('/api/product/<int:id>/purchase_history')
+def get_product_purchase_history(id):
+    """获取商品的进货记录（API接口）"""
+    product = Product.query.get_or_404(id)
+    
+    # 查询采购记录，关联采购单获取供应商和时间
+    purchase_items = db.session.query(
+        PurchaseItem,
+        PurchaseOrder
+    ).join(
+        PurchaseOrder, PurchaseItem.purchase_order_id == PurchaseOrder.id
+    ).filter(
+        PurchaseItem.product_id == id
+    ).order_by(
+        PurchaseOrder.created_at.desc()
+    ).all()
+    
+    # 转换为字典列表
+    history_list = []
+    for item, order in purchase_items:
+        history_list.append({
+            'id': item.id,
+            'purchase_no': order.purchase_no,
+            'supplier': order.supplier,
+            'quantity': item.quantity,
+            'cost_price': item.cost_price,
+            'total_cost': item.quantity * item.cost_price,
+            'created_at': order.created_at.strftime('%Y-%m-%d %H:%M:%S') if order.created_at else ''
+        })
+    
+    return jsonify({
+        'success': True,
+        'product': {
+            'id': product.id,
+            'name': product.name,
+            'barcode': product.barcode,
+            'stock': product.stock,
+            'cost_price': product.cost_price
         },
         'history': history_list
     })
